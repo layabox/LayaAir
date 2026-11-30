@@ -1395,10 +1395,18 @@ export class Sprite extends Node {
     scale(x: number, y: number, speedMode: boolean): this;
     scale(x: number, y: number): this {
         if (this._scaleX !== x || this._scaleY !== y) {
+            const restoreRT = (this._renderType & SpriteConst.DRAW2RT) !== 0
+                && (this._scaleX === 0 || this._scaleY === 0) && x !== 0 && y !== 0;
             this._scaleX = x;
             this._scaleY = y;
 
             this._transChanged(TransformKind.Scale);
+            if (restoreRT && !this._destroyed) {
+                // The cached offsets may have been computed from a singular world matrix.
+                this.setSubpassFlag(SubPassFlag.RenderTexture);
+                if (this._mask && this._mask.transform)
+                    this._mask.setSubpassFlag(SubPassFlag.RenderTexture);
+            }
         }
         return this;
     }
