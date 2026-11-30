@@ -18,7 +18,6 @@ import { Web2DGraphicWholeBuffer } from "./Web2DGraphic2DBuffer";
 import { BatchManager, IBatch2DProvider } from "./BatchManager";
 import { LayaEnv } from "../../../../../LayaEnv";
 import { BaseRender2DType } from "../../../../display/SpriteConst";
-import { Pool } from "../../../../utils/Pool";
 import { NodeFlags } from "../../../../Const";
 import { WebGraphicsBatch } from "./WebGraphicsBatch";
 import { Vector4 } from "../../../../maths/Vector4";
@@ -48,6 +47,15 @@ class SortedStructs {
       this._sortedIndice.length = 0;
    }
 
+   releaseUnused() {
+      for (const [zIndex, list] of this.lists) {
+         if (list.length === 0)
+            this.lists.delete(zIndex);
+         else if (list.length < list.elements.length)
+            list.elements.fill(null, list.length);
+      }
+   }
+
    get indice(): ReadonlyArray<number> {
       let arr = this._sortedIndice;
       if (arr.length === 0) {
@@ -71,10 +79,26 @@ class SortedStructs {
 export class WebRender2DPass implements IRender2DPass {
    static buffers = new FastSinglelist<Web2DGraphicWholeBuffer>();
 
+   // Include offscreen passes even if their processor is no longer rendering.
+   private static readonly _pendingCleanup = new Set<WebRender2DPass>();
+
+   /** @internal */
+   static releaseUnusedRenderLists(): void {
+      for (const pass of WebRender2DPass._pendingCleanup) {
+         pass._structs.releaseUnused();
+         for (const structs of pass._structsPool)
+            structs.lists.clear(); // All buckets in a returned collector are inactive.
+         const list = pass._renderElements;
+         if (list.length < list.elements.length)
+            list.elements.fill(null, list.length);
+      }
+      WebRender2DPass._pendingCleanup.clear();
+   }
+
    private _renderElements = new FastSinglelist<IRenderElement2D>();
    private _elementGroups: FastSinglelist<any> = new FastSinglelist<any>();
    private _structs: SortedStructs = new SortedStructs();
-   private _structsPool = Pool.createPool(SortedStructs, null, obj => obj.reset());
+   private _structsPool: SortedStructs[] = [];
    private _pStructs: SortedStructs;
    private _batchProviders: IBatch2DProvider[] = [];
 
@@ -198,7 +222,7 @@ export class WebRender2DPass implements IRender2DPass {
 
       if (struct.stackingRoot) {
          var oldCol = this._pStructs;
-         this._pStructs = this._structsPool.take();
+         this._pStructs = this._structsPool.pop() || new SortedStructs();
       }
 
       for (let i = 0, n = renderStruct.children.length; i < n; i++) {
@@ -209,7 +233,8 @@ export class WebRender2DPass implements IRender2DPass {
 
       if (oldCol) {
          this._pStructs.appendTo(list);
-         this._structsPool.recover(this._pStructs);
+         this._pStructs.reset();
+         this._structsPool.push(this._pStructs);
          this._pStructs = oldCol;
       }
 
@@ -251,6 +276,7 @@ export class WebRender2DPass implements IRender2DPass {
             this.fillRenderElements();
             this._enableBatch && LayaEnv.isPlaying && this.batch();
          }
+         WebRender2DPass._pendingCleanup.add(this);
 
          WebRender2DPass.uploadBuffer();
          context.drawRenderElementList(this._renderElements);
@@ -497,7 +523,10 @@ export class WebRender2DPass implements IRender2DPass {
          return;
       }
       this.destroyed = true;
-      this._renderElements.length = 0;
+      WebRender2DPass._pendingCleanup.delete(this);
+      this._structs.lists.clear();
+      this._structsPool.length = 0;
+      this._renderElements.clear();
       for (let i = 0, n = this._batchProviders.length; i < n; i++) {
          this._batchProviders[i] && this._batchProviders[i].destroy();
       }
@@ -511,6 +540,9 @@ export class WebRender2DPass implements IRender2DPass {
 }
 
 export class WebRender2DPassManager implements IRender2DPassManager {
+   private static readonly _cleanupInterval = 5000;
+   private static _nextCleanup = WebRender2DPassManager._cleanupInterval;
+
    private _modify: boolean = false;
 
    private _passes: WebRender2DPass[] = [];
@@ -534,6 +566,12 @@ export class WebRender2DPassManager implements IRender2DPassManager {
          if (pass.needRender()) {
             pass.fowardRender(context);
          }
+      }
+
+      const now = performance.now();
+      if (now >= WebRender2DPassManager._nextCleanup) {
+         WebRender2DPassManager._nextCleanup = now + WebRender2DPassManager._cleanupInterval;
+         WebRender2DPass.releaseUnusedRenderLists();
       }
    }
 
