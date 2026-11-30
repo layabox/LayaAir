@@ -18,7 +18,6 @@ import { Web2DGraphicWholeBuffer } from "./Web2DGraphic2DBuffer";
 import { BatchManager, IBatch2DProvider } from "./BatchManager";
 import { LayaEnv } from "../../../../../LayaEnv";
 import { BaseRender2DType } from "../../../../display/SpriteConst";
-import { Pool } from "../../../../utils/Pool";
 import { NodeFlags } from "../../../../Const";
 import { WebGraphicsBatch } from "./WebGraphicsBatch";
 import { Vector4 } from "../../../../maths/Vector4";
@@ -27,27 +26,16 @@ import { WebStencilClip2D } from "./WebStencilClip2D";
 
 BatchManager.registerProvider(BaseRender2DType.graphics, WebGraphicsBatch);
 
-class ReusableStructList extends FastSinglelist<WebRenderStruct2D> {
-   previousLength: number = 0;
-   generation: number = -1;
-}
-
 class SortedStructs {
-   readonly lists: Map<number, ReusableStructList> = new Map();
+   readonly lists: Map<number, FastSinglelist<WebRenderStruct2D>> = new Map();
 
    private _indice = new Set<number>;
    private _sortedIndice: Array<number> = [];
-   private _generation: number = 0;
 
    add(struct: WebRenderStruct2D, zIndex: number) {
       let list = this.lists.get(zIndex);
       if (!list)
-         this.lists.set(zIndex, list = new ReusableStructList());
-      if (list.generation !== this._generation) {
-         list.previousLength = list.length;
-         list.length = 0;
-         list.generation = this._generation;
-      }
+         this.lists.set(zIndex, list = new FastSinglelist<WebRenderStruct2D>());
       list.add(struct);
       if (list.length === 1)
          this._indice.add(zIndex);
@@ -55,34 +43,19 @@ class SortedStructs {
    }
 
    reset() {
-      this._generation++;
+      for (const zIndex of this._indice)
+         this.lists.get(zIndex).length = 0;
+      this._indice.clear();
       this._sortedIndice.length = 0;
    }
 
    releaseUnused() {
-      this._indice.forEach(i => {
-         let list = this.lists.get(i);
-         if (list.generation !== this._generation) {
-            list.elements.fill(null, 0, list.length);
-            list.length = 0;
-         } else if (list.length < list.previousLength) {
-            list.elements.fill(null, list.length, list.previousLength);
-         }
-         list.previousLength = 0;
+      for (const [zIndex, list] of this.lists) {
          if (list.length === 0)
-            this._indice.delete(i);
-      });
-   }
-
-   clear() {
-      this._indice.forEach(i => {
-         let list = this.lists.get(i);
-         list.elements.fill(null, 0, Math.max(list.length, list.previousLength));
-         list.length = 0;
-         list.previousLength = 0;
-      });
-      this._indice.clear();
-      this._sortedIndice.length = 0;
+            this.lists.delete(zIndex);
+         else if (list.length < list.elements.length)
+            list.elements.fill(null, list.length);
+      }
    }
 
    get indice(): ReadonlyArray<number> {
@@ -108,10 +81,26 @@ class SortedStructs {
 export class WebRender2DPass implements IRender2DPass {
    static buffers = new FastSinglelist<Web2DGraphicWholeBuffer>();
 
+   // Include offscreen passes even if their processor is no longer rendering.
+   private static readonly _pendingCleanup = new Set<WebRender2DPass>();
+
+   /** @internal */
+   static releaseUnusedRenderLists(): void {
+      for (const pass of WebRender2DPass._pendingCleanup) {
+         pass._structs.releaseUnused();
+         for (const structs of pass._structsPool)
+            structs.lists.clear(); // All buckets in a returned collector are inactive.
+         const list = pass._renderElements;
+         if (list.length < list.elements.length)
+            list.elements.fill(null, list.length);
+      }
+      WebRender2DPass._pendingCleanup.clear();
+   }
+
    private _renderElements = new FastSinglelist<IRenderElement2D>();
    private _elementGroups: FastSinglelist<any> = new FastSinglelist<any>();
    private _structs: SortedStructs = new SortedStructs();
-   private _structsPool = Pool.createPool(SortedStructs, null, obj => obj.clear());
+   private _structsPool: SortedStructs[] = [];
    private _pStructs: SortedStructs;
    private _batchProviders: IBatch2DProvider[] = [];
    private _stencilClip2D: WebStencilClip2D = new WebStencilClip2D();
@@ -239,7 +228,7 @@ export class WebRender2DPass implements IRender2DPass {
 
       if (struct.stackingRoot) {
          var oldCol = this._pStructs;
-         this._pStructs = this._structsPool.take();
+         this._pStructs = this._structsPool.pop() || new SortedStructs();
       }
 
       for (let i = 0, n = renderStruct.children.length; i < n; i++) {
@@ -250,7 +239,8 @@ export class WebRender2DPass implements IRender2DPass {
 
       if (oldCol) {
          this._pStructs.appendTo(list);
-         this._structsPool.recover(this._pStructs);
+         this._pStructs.reset();
+         this._structsPool.push(this._pStructs);
          this._pStructs = oldCol;
       }
 
@@ -289,13 +279,10 @@ export class WebRender2DPass implements IRender2DPass {
          if (this.root) {
             this._pStructs = this._structs;
             this.cullAndSort(context, this.root);
-         }
-         this._structs.releaseUnused();
-         if (this.root) {
             this.fillRenderElements();
             this._enableBatch && LayaEnv.isPlaying && this.batch();
          }
-         this._renderElements.clean();
+         WebRender2DPass._pendingCleanup.add(this);
 
          WebRender2DPass.uploadBuffer();
          context.drawRenderElementList(this._renderElements);
@@ -588,6 +575,9 @@ export class WebRender2DPass implements IRender2DPass {
          return;
       }
       this.destroyed = true;
+      WebRender2DPass._pendingCleanup.delete(this);
+      this._structs.lists.clear();
+      this._structsPool.length = 0;
       this._renderElements.clear();
       for (let i = 0, n = this._batchProviders.length; i < n; i++) {
          this._batchProviders[i] && this._batchProviders[i].destroy();
@@ -602,6 +592,9 @@ export class WebRender2DPass implements IRender2DPass {
 }
 
 export class WebRender2DPassManager implements IRender2DPassManager {
+   private static readonly _cleanupInterval = 5000;
+   private static _nextCleanup = WebRender2DPassManager._cleanupInterval;
+
    private _modify: boolean = false;
 
    private _passes: WebRender2DPass[] = [];
@@ -640,6 +633,12 @@ export class WebRender2DPassManager implements IRender2DPassManager {
          if (pass.needRender()) {
             pass.fowardRender(context, renderTime);
          }
+      }
+
+      const now = performance.now();
+      if (now >= WebRender2DPassManager._nextCleanup) {
+         WebRender2DPassManager._nextCleanup = now + WebRender2DPassManager._cleanupInterval;
+         WebRender2DPass.releaseUnusedRenderLists();
       }
    }
 

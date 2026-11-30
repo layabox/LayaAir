@@ -34,6 +34,27 @@
             const actual = pixel(pixels, x, y);
             check(actual.every((value, i) => Math.abs(value - expected[i]) <= 3), name, {actual, expected});
         };
+        {
+            const first = new Laya.Sprite();
+            first.graphics.drawRect(4, 4, 16, 16, '#ff0000');
+            root.addChild(first);
+            color(await capture(), 8, 8, [255, 0, 0, 255], 'the first sprite draws its red quad');
+            const element = first._struct.renderElements[0];
+            first.destroy(true);
+            await frames();
+            check(element.owner === null, 'the pooled element releases its previous sprite owner');
+
+            const second = new Laya.Sprite();
+            second.graphics.drawRect(48, 4, 16, 16, '#00ff00');
+            root.addChild(second);
+            const pixels = await capture();
+            check(second._struct.renderElements[0] === element && element.owner === second._struct,
+                'the second sprite reuses the same element with its own render struct');
+            color(pixels, 8, 8, [0, 0, 0, 0], 'the old quad is gone after element reuse');
+            color(pixels, 52, 8, [0, 255, 0, 255], 'the reused element draws the new green quad');
+            second.destroy(true);
+            await frames();
+        }
         const white = new Laya.Texture(Laya.Texture2D.whiteTexture);
         {
             const image = new Laya.GImage();

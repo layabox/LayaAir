@@ -206,7 +206,8 @@ export class WebGraphicsRenderUnitPool {
             unit.destroy();
             return;
         }
-        // Pooled units retain their buffers, but must release texture references.
+        // Keep reusable buffers and release bindings to the previous sprite.
+        unit.element.owner = null;
         if (unit.primitiveShaderData) {
             unit.primitiveShaderData.setTexture(ShaderDefines2D.UNIFORM_SPRITETEXTURE, null);
             unit.primitiveShaderData.setTexture(ShaderDefines2D.UNIFORM_SPRITETEXTURE_ARRAY, null);
