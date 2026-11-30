@@ -53,7 +53,8 @@ class SpineBatchContext {
             return false;
         }
 
-        if ( element.stencilClipState !== this.stencilClipState ) {
+        if (element.owner.globalRenderData !== this.ownerStruct.globalRenderData ||
+            element.stencilClipState !== this.stencilClipState) {
             return false;
         }
 
@@ -61,14 +62,10 @@ class SpineBatchContext {
     }
 
     /**
-     * @en Get view from element's geometry (updates context fields to avoid GC)
-     * @zh 从元素的 geometry 获取视图（更新上下文字段避免 GC）
+     * @en Get the buffer view for an element without changing the batch head.
+     * @zh 获取元素的缓冲区视图，保留当前批次的首元素。
      */
     getViewFromGeometry(element: IRenderElement2D): SpineBufferView | undefined {
-        this.element = element;
-        this.ownerStruct = element.owner as WebRenderStruct2D;
-        this.materialShaderData = element.materialShaderData;
-
         let handle = element.owner.renderDataHandler as WebSpineRenderDataHandle;
         let normalUpdater = handle.normalUpdater as Spine2DNormalRenderUpdater;
 
@@ -125,8 +122,10 @@ export class SpineNormalBatch implements IBatch2DProvider {
             element.geometry.bufferState = null;
             element.materialShaderData = null;
             element.value2DShaderData = null;
+            element.globalShaderData = null;
             element.subShader = null;
             element.owner = null;
+            element.stencilClipState = null;
         }
     );
 
@@ -317,6 +316,9 @@ export class SpineNormalBatch implements IBatch2DProvider {
         batchElement.value2DShaderData = firstElement.value2DShaderData;
         batchElement.renderStateIsBySprite = firstElement.renderStateIsBySprite;
         batchElement.nodeCommonMap = firstElement.nodeCommonMap;
+        // The render backend resolves Area2D camera shader data through the owner.
+        batchElement.owner = firstElement.owner;
+        batchElement.stencilClipState = firstElement.stencilClipState;
 
         list.add(batchElement);
     }
