@@ -1,5 +1,4 @@
 import { Laya } from "../../../../Laya";
-import { Matrix } from "../../../maths/Matrix";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { I2DRenderPassFactory } from "../../DriverDesign/2DRenderPass/I2DRenderPassFactory";
 import { Blit2DQuadCMD, Draw2DElementCMD, SetRendertarget2DCMD } from "../../DriverDesign/2DRenderPass/IRender2DCMD";
@@ -32,29 +31,6 @@ import { LayaXSetRendertarget2DCMD, LayaXDraw2DElementCMD, LayaXBlit2DQuadCMD } 
 import { LayaXSetRenderData, LayaXSetShaderDefine } from "../RenderDevice/LayaXRenderCMD";
 import { RTTransform2DMemoryFactory } from "../../RenderModuleData/RuntimeModuleData/2D/RTTransform2DStore";
 import { LayaXGraphicsOp2DFactory } from "./LayaXGraphicsOp2DFactory";
-
-/**
- * RTRender2DPass 的 LayaX 子类。
- * super(true) 跳过 conchRTRender2DPass 创建，改用 conchLayaXRender2DPass。
- * _nativeObj 设置后需重新推送初始属性到 native。
- */
-class LayaXRTRender2DPass extends RTRender2DPass {
-    constructor() {
-        super(true);
-        this._nativeObj = new (window as any).conchLayaXRender2DPass(
-            (this as any)._shaderData._nativeObj
-        );
-        this._nativeObj.bindPass2DBuffer((this as any)._propsBuf);
-        // 重新推送初始状态到 LayaX native（父类构造跳过了这些）
-        this.enable = true;
-        this.enableBatch = true;
-        this.isSupport = false;
-        this.doClearColor = true;
-        this.repaint = true;
-        this.priority = 0;
-        this.offsetMatrix = new Matrix();
-    }
-}
 
 export class LayaXRender2DProcess implements I2DRenderPassFactory {
 
@@ -104,7 +80,7 @@ export class LayaXRender2DProcess implements I2DRenderPassFactory {
     // ============================
 
     createRender2DPass(): IRender2DPass {
-        return new LayaXRTRender2DPass();
+        return new RTRender2DPass();
     }
 
     createRenderStruct2D(): IRenderStruct2D {

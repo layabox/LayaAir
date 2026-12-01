@@ -11,7 +11,7 @@ import { Matrix } from "../../../../maths/Matrix";
 export class RTRender2DPass implements IRender2DPass {
    _nativeObj: any;
 
-   /** @internal Pass2DProps 共享块：JS 写、C++(RTRender2DPass/LayaXRender2DPass) 读，零跨界。
+   /** @internal Pass2DProps 共享块：JS 写、C++ RTRender2DPass 读，零跨界。
     * 槽 0-3(i32)=enable/isSupport/repaint/doClearColor；槽 4-9(f32)=offsetMatrix(a,b,c,d,tx,ty)；槽 10-13(f32)=clearColor(r,g,b,a) */
    private _propsBuf = new ArrayBuffer(14 * 4);
    private _propsI32 = new Int32Array(this._propsBuf);
@@ -136,19 +136,20 @@ export class RTRender2DPass implements IRender2DPass {
       this._propsF32[13] = a;
    }
 
-   constructor(skipNative?: boolean) {
+   constructor() {
       this._shaderData = LayaGL.renderDeviceFactory.createShaderData(null) as GLESShaderData;
-      if (!skipNative) {
-         this._nativeObj = new (window as any).conchRTRender2DPass(this._shaderData._nativeObj);
-         this._nativeObj.bindPass2DBuffer(this._propsBuf);
-         this.enable = true;
-         this.enableBatch = true;
-         this.isSupport = false;
-         this.doClearColor = true;
-         this.repaint = true;
-         this.priority = 0;
-         this.offsetMatrix = new Matrix();
-      }
+      const native = window as any;
+      // Older LayaX runtimes expose the pass under its previous binding name.
+      const NativePass = native.conchRTRender2DPass ?? native.conchLayaXRender2DPass;
+      this._nativeObj = new NativePass(this._shaderData._nativeObj);
+      this._nativeObj.bindPass2DBuffer(this._propsBuf);
+      this.enable = true;
+      this.enableBatch = true;
+      this.isSupport = false;
+      this.doClearColor = true;
+      this.repaint = true;
+      this.priority = 0;
+      this.offsetMatrix = this._renderOffset;
    }
 
    /**

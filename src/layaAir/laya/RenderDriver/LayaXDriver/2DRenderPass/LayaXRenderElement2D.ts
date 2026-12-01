@@ -35,8 +35,7 @@ export class LayaXRenderElement2D implements IRenderElement2D, IRenderStateListe
     _onRenderStateChanged(): void {
         if (!this._nativeObj || !this._subShader) return;
         this._registerRS();
-        // postprocess / blit 等 standalone element 不在 LayaXRender2DPass::doRender
-        // 的 syncRenderState 循环里，必须由 TS 主动触发一次 apply。主 pass element
+        // postprocess / blit 等 standalone element 通过 TS 主动同步渲染状态。主 pass element
         // 每帧会再调一次，但 C++ 有 _cachedRSHandle 去重，不会重复下发。
         this._nativeObj.syncRenderState?.();
     }

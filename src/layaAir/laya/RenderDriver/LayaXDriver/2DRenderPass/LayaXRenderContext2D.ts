@@ -19,7 +19,7 @@ export class LayaXRenderContext2D implements IRenderContext2D {
 
     private _dist: InternalRenderTarget;
 
-    /** @internal Ctx2DProps 共享块：JS 写、C++(LayaXRender2DPass/共享基类) 读。槽 0=invertY(i32 0/1) 1=offW 2=offH(u32) 3=offX 4=offY(i32) */
+    /** @internal Ctx2DProps 共享块。槽 0=invertY(i32 0/1) 1=offW 2=offH(u32) 3=offX 4=offY(i32) */
     private _ctx2dBuf = new ArrayBuffer(5 * 4);
     private _ctx2dU32 = new Uint32Array(this._ctx2dBuf);
     private _ctx2dI32 = new Int32Array(this._ctx2dBuf);
@@ -82,7 +82,6 @@ export class LayaXRenderContext2D implements IRenderContext2D {
 
     // ---- setOffscreenView ----
     setOffscreenView(width: number, height: number, x: number = 0, y: number = 0): void {
-        // 直写共享块（零跨界）；C++ LayaXRender2DPass 读块，共享基类 RTRender2DPass 经虚函数也写块。
         this._ctx2dU32[1] = width;
         this._ctx2dU32[2] = height;
         this._ctx2dI32[3] = x;
