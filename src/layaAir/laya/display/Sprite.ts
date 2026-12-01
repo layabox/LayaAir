@@ -4,7 +4,6 @@ import { Filter } from "../filters/Filter";
 import { Matrix } from "../maths/Matrix";
 import { Point } from "../maths/Point";
 import { Rectangle } from "../maths/Rectangle";
-import { HTMLCanvas } from "../resource/HTMLCanvas";
 import { Texture } from "../resource/Texture";
 import { Handler } from "../utils/Handler";
 import { Graphics } from "./Graphics";
@@ -1572,73 +1571,6 @@ export class Sprite extends Node {
             if (this._getBit(NodeFlags.DEMAND_TRANS_EVENT))
                 notifyTransChanged(this);
         }
-    }
-
-    /**
-     * @deprecated
-     * @en Draws the current Sprite to a Canvas and returns an HtmlCanvas object.
-     * The drawing result can be used as an image source to be drawn into other Sprites.
-     * It can also obtain the original image data, send it to the server, or save it as an image to achieve a screenshot effect.
-     * @param canvasWidth The width of the canvas.
-     * @param canvasHeight The height of the canvas.
-     * @param offsetX The X-axis offset for drawing.
-     * @param offsetY The Y-axis offset for drawing.
-     * @returns The HTMLCanvas object.
-     * @zh 绘制当前 Sprite 到 Canvas 上,并返回一个 HtmlCanvas 对象。
-     * 绘制的结果可以当作图片源,再次绘制到其他 Sprite 里面。也可以获取原始图片数据,发给服务器或者保存为图片,从而实现截图效果。
-     * @param canvasWidth 画布宽度。
-     * @param canvasHeight 画布高度。
-     * @param offsetX 绘制的 X 轴偏移量。
-     * @param offsetY 绘制的 Y 轴偏移量。
-     * @returns HTMLCanvas 对象。
-     */
-    drawToCanvas(canvasWidth: number, canvasHeight: number, offsetX: number, offsetY: number): HTMLCanvas {
-        //console.log('drawToCanvas is deprecated, please use drawToTexture');
-        return Sprite.drawToCanvas(this, canvasWidth, canvasHeight, offsetX, offsetY);
-    }
-    /**
-     * @deprecated
-     * @ignore
-     * @en Draws the specified Sprite to a Canvas and returns an HtmlCanvas object.
-     * @param sprite The Sprite to draw.
-     * @param canvasWidth The width of the canvas.
-     * @param canvasHeight The height of the canvas.
-     * @param offsetX The X-axis offset for drawing.
-     * @param offsetY The Y-axis offset for drawing.
-     * @returns The HTMLCanvas object.
-     * @zh 绘制指定的 Sprite 到 Canvas 上,并返回一个 HtmlCanvas 对象。
-     * @param sprite 要绘制的 Sprite。
-     * @param canvasWidth 画布宽度。
-     * @param canvasHeight 画布高度。
-     * @param offsetX 绘制的 X 轴偏移量。
-     * @param offsetY 绘制的 Y 轴偏移量。
-     * @returns HTMLCanvas 对象。
-     */
-    static drawToCanvas(sprite: Sprite, canvasWidth: number, canvasHeight: number, offsetX: number, offsetY: number): HTMLCanvas {
-        // if (arguments.length > 5) {
-        //     throw 'drawToCanvas 接口参数不对'
-        // }
-        let rt = Sprite.drawToRenderTexture2D(sprite, canvasWidth, canvasHeight, offsetX, offsetY, null);
-        var dt = rt.getData(0, 0, canvasWidth, canvasHeight) as Uint8Array;
-        var imgdata = new ImageData(canvasWidth, canvasHeight);;	//创建空的imagedata。因为下面要翻转，所以不直接设置内容
-        //翻转getData的结果。
-        var lineLen = canvasWidth * 4;
-        var dst = imgdata.data;
-        var y = canvasHeight - 1;
-        var off = y * lineLen;
-        var srcoff = 0;
-        for (; y >= 0; y--) {
-            dst.set(dt.subarray(srcoff, srcoff + lineLen), off);
-            off -= lineLen;
-            srcoff += lineLen;
-        }
-        //imgdata.data.set(dt);
-        //画到2d画布上
-        let canv = new HTMLCanvas();
-        canv.size(canvasWidth, canvasHeight);
-        canv.context.putImageData(imgdata, 0, 0);
-        rt.destroy();
-        return canv;
     }
 
     /**
