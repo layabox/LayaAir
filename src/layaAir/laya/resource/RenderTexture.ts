@@ -120,7 +120,7 @@ export class RenderTexture extends BaseTexture implements IRenderTarget {
      * @param rt 要回收的渲染纹理。
      */
     static recoverToPool(rt: RenderTexture): void {
-        if (rt._inPool || rt.destroyed)
+        if (rt._inPool || rt.destroyed || rt.dimension === TextureDimension.Texture2DArray)
             return;
         RenderTexture._pool.push(rt);
         RenderTexture._poolMemory += (rt._renderTarget.gpuMemory / 1024 / 1024);
