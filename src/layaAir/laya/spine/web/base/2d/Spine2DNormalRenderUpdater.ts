@@ -26,6 +26,7 @@ const QUAD_TRIANGLES = [0, 1, 2, 2, 3, 0];
  */
 export interface Spine2DRenderBatch extends IRenderBatch{
     view: SpineBufferView;
+    nativeMesh?: InstanceType<typeof SpineConst.nativeNormalMesh>;
 }
 
 /**
@@ -66,6 +67,7 @@ export class Spine2DNormalRenderUpdater implements ISpineNormalUpdater{
      * @zh 当前正在构建的批次索引。
      */
     private _currentBatchIndex = -1;
+    private _nativeMeshCount = 0;
 
     /**
      * @en Track current geometry's vertex count for uint16 limit checking
@@ -110,7 +112,11 @@ export class Spine2DNormalRenderUpdater implements ISpineNormalUpdater{
                     vertexData[pos + 6] = a * x - c * y + tx;
                     vertexData[pos + 7] = b * x - d * y + ty;
                 }
-                view.markModified();
+                const batch = this.batches[i];
+                if (batch.nativeMesh)
+                    this._setNativeMeshData(batch);
+                else
+                    view.markModified();
             }
         }
     }
@@ -583,12 +589,20 @@ export class Spine2DNormalRenderUpdater implements ISpineNormalUpdater{
      * @zh 将所有 views 绑定到 buffers（阶段 2：后处理）
      */
     private _bindViewsToBuffers(): void {
-        let manager = SpineGlobalMeshManager.instance;
-
+        if (SpineConst.nativeNormalMesh) {
+            const count = this._currentBatchIndex + 1;
+            for (let i = count; i < this._nativeMeshCount; i++)
+                this.batches[i].nativeMesh?.destroy();
+            this._nativeMeshCount = count;
+        }
         for (let i = 0; i <= this._currentBatchIndex; i++) {
             const batch = this.batches[i];
             if (batch && batch.view) {
-                if (batch.view.vertexCount > 0 && batch.view.indexCount > 0) {
+                if (SpineConst.nativeNormalMesh) {
+                    batch.nativeMesh ??= new SpineConst.nativeNormalMesh();
+                    this._setNativeMeshData(batch);
+                } else if (batch.view.vertexCount > 0 && batch.view.indexCount > 0) {
+                    const manager = SpineGlobalMeshManager.instance;
                     manager.assignViewToBuffer(batch.view, batch.view.vertexCount);
                     batch.geometry.bufferState = manager.outBufferState as any;
                 } else {
@@ -596,6 +610,13 @@ export class Spine2DNormalRenderUpdater implements ISpineNormalUpdater{
                 }
             }
         }
+    }
+
+    private _setNativeMeshData(batch: Spine2DRenderBatch): void {
+        const view = batch.view;
+        const indices = view.cacheIndex || view.indexData;
+        batch.nativeMesh.setData((batch.geometry as any)._nativeObj, view.vertexData.buffer, indices.buffer,
+            view.vertexCount, view.indexCount, indices.byteOffset);
     }
 
     /**
@@ -618,6 +639,7 @@ export class Spine2DNormalRenderUpdater implements ISpineNormalUpdater{
         }
         this.batches.forEach(batch => {
             if (batch && batch.geometry) {
+                batch.nativeMesh?.destroy();
                 batch.geometry.destroy();
             }
         });

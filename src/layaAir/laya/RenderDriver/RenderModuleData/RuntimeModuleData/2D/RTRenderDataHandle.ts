@@ -339,6 +339,10 @@ export class RTBaseRenderDataHandle extends RTRender2DDataHandle implements I2DB
 
     private _lightReceive: boolean = false;
 
+    bindSequenceFrameData(runtime: ArrayBufferLike, config: ArrayBufferLike, slot: number, textureId: number): void {
+        this._nativeObj.bindSequenceFrameData?.(runtime, config, slot, textureId);
+    }
+
     public get lightReceive(): boolean {
         return this._lightReceive;
     }
