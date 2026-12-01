@@ -1,4 +1,5 @@
 import { RenderTargetFormat } from "../RenderEngine/RenderEnum/RenderTargetFormat";
+import type { InternalRenderTarget } from "../RenderDriver/DriverDesign/RenderDevice/InternalRenderTarget";
 import { TextureDimension } from "../RenderEngine/RenderEnum/TextureDimension";
 import { LayaGL } from "../layagl/LayaGL";
 import { RenderTexture } from "./RenderTexture";
@@ -37,25 +38,32 @@ export class RenderTexture2DArray extends RenderTexture {
      * @param generateMipmap 是否生成多级纹理。 @param multiSamples MSAA 采样数(当前仅 1)。 @param sRGB 是否 sRGB。
      */
     constructor(width: number, height: number, depth: number, colorFormat: RenderTargetFormat, depthFormat: RenderTargetFormat, generateMipmap: boolean = false, multiSamples: number = 1, sRGB: boolean = false) {
+        // Allocate before Resource registers this instance. The device can reject the array dimensions or format.
+        if (![width, height, depth].every(size => Number.isInteger(size) && size > 0 && size <= 0xffffffff))
+            throw new RangeError("Render target array dimensions must be positive 32-bit integers.");
+        colorFormat = RenderTexture2DArray._getCompatibleColorFormat(colorFormat);
+        depthFormat = depthFormat ?? RenderTargetFormat.None;
+        const target = LayaGL.textureContext.createRenderTargetArrayInternal(
+            width, height, depth, colorFormat, depthFormat, generateMipmap, sRGB, multiSamples);
         super(width, height, colorFormat, depthFormat, generateMipmap, multiSamples, false, sRGB);
-        // 基类构造已调用过一次 _createRenderTarget()，但那时 this.depth 未就绪(被守卫跳过)。
         this.depth = depth;
-        this._createRenderTarget();
+        this._createRenderTarget(target);
     }
 
     /**
      * @internal
      */
-    _createRenderTarget(): void {
+    _createRenderTarget(target?: InternalRenderTarget): void {
         // 基类构造触发的首次调用：depth 未就绪，空跑(不分配)。
         if (this.depth == null)
             return;
         this._dimension = TextureDimension.Texture2DArray;
-        this._renderTarget = LayaGL.textureContext.createRenderTargetArrayInternal(
+        this._renderTarget = target ?? LayaGL.textureContext.createRenderTargetArrayInternal(
             this.width, this.height, this.depth, <RenderTargetFormat><any>this._format,
             this._depthStencilFormat, this._generateMipmap, this._gammaSpace, this._multiSamples);
         this._generateMipmap = this._renderTarget._generateMipmap;
         this._texture = this._renderTarget._textures[0];
+        this.layerIndex = 0;
     }
 
     /**
@@ -65,7 +73,7 @@ export class RenderTexture2DArray extends RenderTexture {
      * @param layer 目标层号。
      */
     bindLayer(layer: number): void {
-        this.layerIndex = layer;
         LayaGL.textureContext.bindRenderTarget(this._renderTarget, layer);
+        this.layerIndex = layer;
     }
 }
