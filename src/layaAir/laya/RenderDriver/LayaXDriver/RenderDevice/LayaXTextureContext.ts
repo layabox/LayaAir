@@ -181,8 +181,10 @@ export class LayaXTextureContext implements ITextureContext {
 
     /** @deprecated 用 readRenderTargetPixelDataAsync */
     readRenderTargetPixelData(renderTarget: LayaXInternalRT, xOffset: number, yOffset: number, width: number, height: number, out: ArrayBufferView): ArrayBufferView {
-        // FFI 是异步的，同步签名不再可用；保留接口防 NPE，真正读必须走 async API
-        return out;
+        const { padded, paddedRow, unpack } = this._prepareReadback(renderTarget, xOffset, yOffset, width, height, out, 0);
+        if (!this._native.readRenderTargetPixelDataSync(renderTarget._nativeObj, xOffset, yOffset, width, height, paddedRow, padded.buffer))
+            throw new Error("LayaX synchronous render target readback failed.");
+        return unpack();
     }
 
     /**
@@ -191,6 +193,17 @@ export class LayaXTextureContext implements ITextureContext {
      * 按附件真实格式分配 256 字节对齐行；RGBA16F 解码为 Float32Array。
      */
     async readRenderTargetPixelDataAsync(renderTarget: LayaXInternalRT, xOffset: number, yOffset: number, width: number, height: number, out: ArrayBufferView, attachmentIndex: number = 0): Promise<ArrayBufferView> {
+        const { padded, paddedRow, unpack } = this._prepareReadback(renderTarget, xOffset, yOffset, width, height, out, attachmentIndex);
+        const id: number = renderTarget.colorFormats
+            ? this._native.readMultiRenderTargetPixelData(renderTarget._nativeObj, xOffset, yOffset, width, height, paddedRow, padded.buffer, attachmentIndex)
+            : this._native.readRenderTargetPixelData(renderTarget._nativeObj, xOffset, yOffset, width, height, paddedRow, padded.buffer);
+        if (!(id > 0))
+            throw new Error("readRenderTargetPixelDataAsync: submit failed");
+        await new Promise<void>((resolve, reject) => LayaXReadbackDispatcher.register(id, resolve, reject));
+        return unpack();
+    }
+
+    private _prepareReadback(renderTarget: LayaXInternalRT, xOffset: number, yOffset: number, width: number, height: number, out: ArrayBufferView, attachmentIndex: number) {
         if (!renderTarget || renderTarget.destroyed)
             throw new Error("Cannot read a missing or disposed LayaX render target.");
         if (!Number.isInteger(attachmentIndex) || attachmentIndex < 0 ||
@@ -204,54 +217,48 @@ export class LayaXTextureContext implements ITextureContext {
             xOffset > texture.width - width || yOffset > texture.height - height)
             throw new RangeError("LayaX readback rectangle must be within the color attachment.");
         const format = renderTarget.colorFormats ? renderTarget.colorFormats[attachmentIndex] : renderTarget.colorFormat;
-        const bytePixels = format === RenderTargetFormat.R8G8B8 || format === RenderTargetFormat.R8G8B8A8;
+        if (format === RenderTargetFormat.R8G8B8)
+            throw new TypeError("RGB8 render target readback is not supported.");
+        const bytePixels = format === RenderTargetFormat.R8G8B8A8;
         const halfPixels = format === RenderTargetFormat.R16G16B16 || format === RenderTargetFormat.R16G16B16A16;
         const floatPixels = format === RenderTargetFormat.R32G32B32 || format === RenderTargetFormat.R32G32B32A32;
         if (!bytePixels && !halfPixels && !floatPixels)
             throw new TypeError("Unsupported LayaX color format for readback.");
         if (bytePixels ? !(out instanceof Uint8Array || out instanceof Uint8ClampedArray) : !(out instanceof Float32Array))
             throw new TypeError("LayaX color readback requires a byte view for byte attachments and Float32Array for floating-point attachments.");
-        const outputBytes = width * height * 4 * (bytePixels ? 1 : 4);
+        // RGB float targets use RGBA storage. Preserve the four-channel layout for callers with room for it.
+        const rgb = format === RenderTargetFormat.R16G16B16 || format === RenderTargetFormat.R32G32B32;
+        const channels = rgb && out.byteLength < width * height * 4 * Float32Array.BYTES_PER_ELEMENT ? 3 : 4;
+        const outputBytes = width * height * channels * (bytePixels ? 1 : 4);
         if (out.byteLength < outputBytes)
             throw new RangeError(`LayaX readback output requires at least ${outputBytes} bytes.`);
         const bytesPerPixel = bytePixels ? 4 : halfPixels ? 8 : 16;
         const unpaddedRow = width * bytesPerPixel;
         const paddedRow = Math.ceil(unpaddedRow / 256) * 256;
         const padded = new Uint8Array(paddedRow * height);
-        return new Promise<ArrayBufferView>((resolve, reject) => {
-            const id: number = renderTarget.colorFormats
-                ? this._native.readMultiRenderTargetPixelData(renderTarget._nativeObj, xOffset, yOffset, width, height, paddedRow, padded.buffer, attachmentIndex)
-                : this._native.readRenderTargetPixelData(renderTarget._nativeObj, xOffset, yOffset, width, height, paddedRow, padded.buffer);
-            if (!id || id <= 0) {
-                reject(new Error("readRenderTargetPixelDataAsync: submit failed"));
-                return;
-            }
-
-            // 闭包持 padded/out 引用防 GC（FFI 只持裸指针）
-            LayaXReadbackDispatcher.register(
-                id,
-                () => {
-                    if (halfPixels) {
-                        const source = new Uint16Array(padded.buffer);
-                        const destination = out as Float32Array;
-                        for (let row = 0; row < height; row++)
-                            for (let i = 0; i < width * 4; i++)
-                                destination[row * width * 4 + i] = HalfFloatUtils.convertToNumber(source[row * paddedRow / 2 + i]);
-                    } else if (floatPixels) {
-                        const source = new Float32Array(padded.buffer);
-                        const destination = out as Float32Array;
-                        for (let row = 0; row < height; row++)
-                            destination.set(source.subarray(row * paddedRow / 4, row * paddedRow / 4 + width * 4), row * width * 4);
-                    } else {
-                        const destination = new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
-                        for (let row = 0; row < height; row++)
-                            destination.set(padded.subarray(row * paddedRow, row * paddedRow + unpaddedRow), row * unpaddedRow);
+        const unpack = () => {
+            if (halfPixels || channels === 3) {
+                const source = halfPixels ? new Uint16Array(padded.buffer) : new Float32Array(padded.buffer);
+                const stride = paddedRow / source.BYTES_PER_ELEMENT;
+                const destination = out as Float32Array;
+                let index = 0;
+                for (let row = 0; row < height; row++) {
+                    for (let x = 0; x < width; x++) {
+                        const pixel = row * stride + x * 4;
+                        for (let c = 0; c < channels; c++) {
+                            const value = source[pixel + c];
+                            destination[index++] = halfPixels ? HalfFloatUtils.convertToNumber(value) : value;
+                        }
                     }
-                    resolve(out);
-                },
-                (e) => reject(e),
-            );
-        });
+                }
+            } else {
+                const destination = new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+                for (let row = 0; row < height; row++)
+                    destination.set(padded.subarray(row * paddedRow, row * paddedRow + unpaddedRow), row * unpaddedRow);
+            }
+            return out;
+        };
+        return { padded, paddedRow, unpack };
     }
 
     updateVideoTexture(texture: LayaXInternalTex, video: HTMLVideoElement, premultiplyAlpha: boolean, invertY: boolean): void {

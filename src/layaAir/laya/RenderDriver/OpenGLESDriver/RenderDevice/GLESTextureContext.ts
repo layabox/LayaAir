@@ -188,6 +188,8 @@ export class GLESTextureContext implements ITextureContext {
      * @returns 
      */
     readRenderTargetPixelData(renderTarget: GLESInternalRT, xOffset: number, yOffset: number, width: number, height: number, out: ArrayBufferView): ArrayBufferView {
+        if (renderTarget.colorFormat === RenderTargetFormat.R8G8B8)
+            throw new TypeError("RGB8 render target readback is not supported.");
         return this._native.readRenderTargetPixelData(renderTarget._nativeObj, xOffset, yOffset, width, height, out);
     }
 
@@ -204,13 +206,15 @@ export class GLESTextureContext implements ITextureContext {
         const format = renderTarget.colorFormats[attachmentIndex];
         if (attachmentIndex >= renderTarget.colorFormats.length || format == null)
             throw new RangeError("MRT color attachment is empty or out of range.");
+        if (format === RenderTargetFormat.R8G8B8)
+            throw new TypeError("RGB8 render target readback is not supported.");
         if (!Number.isInteger(xOffset) || !Number.isInteger(yOffset) || !Number.isInteger(width) || !Number.isInteger(height))
             throw new RangeError("MRT readback rectangle must use integer coordinates and dimensions.");
         const texture = renderTarget._textures[attachmentIndex];
         if (xOffset < 0 || yOffset < 0 || width <= 0 || height <= 0 ||
             width > texture.width || height > texture.height || xOffset > texture.width - width || yOffset > texture.height - height)
             throw new RangeError("MRT readback rectangle is outside the color attachment.");
-        const bytePixels = format === RenderTargetFormat.R8G8B8 || format === RenderTargetFormat.R8G8B8A8;
+        const bytePixels = format === RenderTargetFormat.R8G8B8A8;
         if (bytePixels ? !(out instanceof Uint8Array || out instanceof Uint8ClampedArray) : !(out instanceof Float32Array))
             throw new TypeError("MRT readback requires a byte view for byte attachments and Float32Array for floating-point attachments.");
         const byteLength = width * height * 4 * (bytePixels ? 1 : 4);
