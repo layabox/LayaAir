@@ -106,6 +106,11 @@ export class SpineConst {
 
 
     static ENABLE_WEB_BATCH = false;
+    /** @internal Native receiver for standard 2D Spine geometry on the active render device. */
+    static nativeNormalMesh: new () => {
+        setData(geometry: any, vertices: ArrayBufferLike, indices: ArrayBufferLike, vertexCount: number, indexCount: number, indexByteOffset: number): void;
+        destroy(): void;
+    };
 }
 
 export enum ESpineRenderMode {
@@ -144,5 +149,6 @@ Laya.addAfterInitCallback(() => {
     }
 
     SpineConst.ENABLE_WEB_BATCH = (window as any).Laya.BatchManager != null;//!LayaEnv.isConch || (LayaEnv.isConch && (window as any).conchConfig.getGraphicsAPI() == 2);
+    SpineConst.nativeNormalMesh = LayaEnv.isConch && (window as any).conchRTSpineNormalMesh;
     SpineShaderInit.init();
 });

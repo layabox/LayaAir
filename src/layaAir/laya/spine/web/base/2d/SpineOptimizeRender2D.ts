@@ -14,7 +14,6 @@ import { ERenderProxyType, IRender, IRenderBatch } from "../../IWebSpine";
 import { OptimizedSpineRenderer, StandardSpineRenderer, RigidBodySpineRenderer, BakedSpineRenderer } from "../optimize/SpineRendererTypes";
 import { BakedSpine2DRenderer, StandardSpine2DRenderer } from "./SpineRendererTypes2D";
 import { Spine2DNormalRenderUpdater } from "./Spine2DNormalRenderUpdater";
-import { WebSpineRenderDataHandle } from "../../../handle/WebSpineRenderDataHandle";
 import { SpineConst } from "../../../SpineConst";
 import { SpineNormalRenderUpdater } from "../optimize/SpineNormalRenderUpdater";
 
@@ -98,11 +97,11 @@ export class SpineOptimizeRender2D extends BaseOptimizeRender {
         let shaderData = this._owner._struct.spriteShaderData;
         let renderOptimize = new OptimizedSpineRenderer(shaderData);
         let renderRigidBody = new RigidBodySpineRenderer(shaderData);
-        if (SpineConst.ENABLE_WEB_BATCH) {
+        if (SpineConst.ENABLE_WEB_BATCH || SpineConst.nativeNormalMesh) {
             let renderNormal = new StandardSpine2DRenderer(this._owner._struct);
             renderNormal.normalUpdater = new Spine2DNormalRenderUpdater;
             renderNormal.normalUpdater.autoCacheEnabled = this._enableCache;
-            (this._handle as WebSpineRenderDataHandle).bindNormalRender(renderNormal);
+            this._handle.bindNormalRender(renderNormal);
             this.renderProxyMap.set(ERenderProxyType.RenderNormal, renderNormal);
         } else {
             let renderNormal = new StandardSpineRenderer(shaderData);
@@ -134,9 +133,7 @@ export class SpineOptimizeRender2D extends BaseOptimizeRender {
     reset(): void {
         const handle = this._handle;
         handle.skeleton = null;
-        if (handle instanceof WebSpineRenderDataHandle) {
-            handle.bindNormalRender(null);
-        }
+        handle.bindNormalRender(null);
         handle.needUseMatrix = true;
         super.reset();
     }

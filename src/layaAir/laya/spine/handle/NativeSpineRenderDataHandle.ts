@@ -1,3 +1,4 @@
+import type { StandardSpine2DRenderer } from "../web/base/2d/SpineRendererTypes2D";
 import { Color } from "../../maths/Color";
 import { Vector2 } from "../../maths/Vector2";
 import { BaseRenderNode2D } from "../../NodeRender2D/BaseRenderNode2D";
@@ -19,6 +20,21 @@ export class NativeSpineRenderDataHandle implements ISpineRenderDataHandle {
     skeleton: spine.Skeleton;
     renderMatrixVersion: number = -1;
 
+    private _normalRender: StandardSpine2DRenderer;
+
+    bindNormalRender(renderer: StandardSpine2DRenderer): void {
+        this._normalRender = renderer;
+        this.renderMatrixVersion = -1;
+    }
+
+    updateNormalRenderMatrix(): void {
+        if (!this._needUseMatrix && this._normalRender) {
+            const version = this._owner.getRenderMatrixVersion();
+            if (version < 0 || version !== this.renderMatrixVersion)
+                this._normalRender.updateRenderMatrix(this._owner.renderMatrix, this._offset, true);
+        }
+    }
+
     constructor() {
         this._nativeObj = new (window as any).conchRTSpineRenderDataHandle();
         this._nativeObj.needUseMatrix = true;
@@ -32,6 +48,7 @@ export class NativeSpineRenderDataHandle implements ISpineRenderDataHandle {
         if (this._needUseMatrix === value)
             return;
         this._needUseMatrix = value;
+        this.renderMatrixVersion = -1;
         this._nativeObj.needUseMatrix = value;
     }
 
@@ -101,6 +118,7 @@ export class NativeSpineRenderDataHandle implements ISpineRenderDataHandle {
 
     public set offset(value: Vector2) {
         this._offset = value;
+        this.renderMatrixVersion = -1;
         this._nativeObj.setOffset(value);
     }
 
@@ -109,6 +127,7 @@ export class NativeSpineRenderDataHandle implements ISpineRenderDataHandle {
     }
 
     destroy(): void {
+        this._normalRender = null;
         this.owner = null;
         this.skeleton = null;
         this._nativeObj?.destroy();

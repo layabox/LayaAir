@@ -213,6 +213,8 @@ export interface IGraphicsCommandStreamDataHandle extends IRender2DDataHandle, I
  */
 export interface I2DBaseRenderDataHandle extends IRender2DDataHandle {
     lightReceive: boolean;
+    /** @internal Bind the current sequence-frame instance views for native batching. */
+    bindSequenceFrameData?(runtime: ArrayBufferLike, config: ArrayBufferLike, slot: number, textureId: number): void;
 }
 
 /**

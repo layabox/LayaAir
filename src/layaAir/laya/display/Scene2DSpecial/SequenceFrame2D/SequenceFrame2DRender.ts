@@ -256,6 +256,8 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
         }
 
         this._applyTextureToShaderData(this._baseRender2DTexture);
+        if (this._instanceID >= 0)
+            this._bindBatchData();
         this._markConfigDirty(true);
     }
 
@@ -363,6 +365,7 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
         this._activeInstanceCount = 0;
         this._runtimeBufferData = null;
         this._configBufferData = null;
+        this._bindBatchData();
         this._lastMatrix.fill(NaN);
         this._lastAlpha = NaN;
 
@@ -382,6 +385,12 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
         const configOffset = this._instanceID * configStride;
         this._runtimeBufferData = SequenceFrame2DRender._runtimeDataBuffer.subarray(runtimeOffset, runtimeOffset + runtimeStride);
         this._configBufferData = SequenceFrame2DRender._configDataBuffer.subarray(configOffset, configOffset + configStride);
+        this._bindBatchData();
+    }
+
+    private _bindBatchData(): void {
+        this._renderHandle.bindSequenceFrameData?.(SequenceFrame2DRender._runtimeDataBuffer.buffer,
+            SequenceFrame2DRender._configDataBuffer.buffer, this._instanceID, this._baseRender2DTexture?.id ?? -1);
     }
 
     private _setInstanceActive(active: boolean): void {

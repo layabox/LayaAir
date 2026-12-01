@@ -220,6 +220,7 @@ export class Spine2DRenderNode extends BaseRenderNode2D {
 
     /** @ignore @blueprintIgnore */
     renderUpdate(context: IRenderContext2D) {
+        this._renderHandle?.updateNormalRenderMatrix?.();
         this._updateLight();
     }
 
