@@ -48,6 +48,8 @@ const enum RTRenderStruct2DSlot {
 const _wm6 = new Float32Array(6);
 
 export class RTGlobalRenderData implements I2DGlobalRenderData {
+   // The native property block stores four bounds. An absent Web cullRect accepts the whole plane.
+   private static readonly _unbounded = new Vector4(-Infinity, Infinity, -Infinity, Infinity);
    _nativeObj: any;
 
    // TS-owned 5-slot block: [0..3]f32 cullRect xyzw, [4]i32 renderLayerMask. C++ lazily reads it.
@@ -60,6 +62,7 @@ export class RTGlobalRenderData implements I2DGlobalRenderData {
       this._buf = new ArrayBuffer(RTGlobalRenderDataSlot.Count * 4);
       this._f32 = new Float32Array(this._buf);
       this._i32 = new Int32Array(this._buf);
+      this.cullRect = null;
       this._i32[RTGlobalRenderDataSlot.renderLayerMask] = -1; // default = all
       this._nativeObj.bindPropertyBuffer(this._buf);
    }
@@ -70,6 +73,7 @@ export class RTGlobalRenderData implements I2DGlobalRenderData {
    }
    set cullRect(value: Vector4) {
       this._cullRect = value;
+      value = value ?? RTGlobalRenderData._unbounded;
       this._f32[RTGlobalRenderDataSlot.cullRectX] = value.x;
       this._f32[RTGlobalRenderDataSlot.cullRectY] = value.y;
       this._f32[RTGlobalRenderDataSlot.cullRectZ] = value.z;
