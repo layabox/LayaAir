@@ -17,6 +17,14 @@ export class GLESRenderElement2D implements IRenderElement2D {
     protected _elem2dBuf = new ArrayBuffer(4 * 4);
     protected _elem2dI32 = new Int32Array(this._elem2dBuf);
 
+    set textureKey(value: number) {
+        this._elem2dI32[2] = value;
+    }
+
+    get textureKey(): number {
+        return this._elem2dI32[2];
+    }
+
     set type(value: number) {
         this._elem2dI32[0] = value;
     }

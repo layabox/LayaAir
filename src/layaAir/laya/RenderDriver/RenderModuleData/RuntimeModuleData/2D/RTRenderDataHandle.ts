@@ -61,6 +61,11 @@ export abstract class RTRender2DDataHandle implements IRender2DDataHandle {
 	protected _setNeedUseMatrixLocal(value: boolean): void {
 		this._needUseMatrix = value;
 	}
+
+    setSharedBufferView(binding: number, view: ArrayBufferView | null): void {
+        this._nativeObj.setSharedBufferView?.(binding, view);
+    }
+
     destroy(): void {
         this._nativeObj.destroy();
     }
@@ -338,10 +343,6 @@ export class RTBaseRenderDataHandle extends RTRender2DDataHandle implements I2DB
     }
 
     private _lightReceive: boolean = false;
-
-    bindSequenceFrameData(runtime: ArrayBufferLike, config: ArrayBufferLike, slot: number, textureId: number): void {
-        this._nativeObj.bindSequenceFrameData?.(runtime, config, slot, textureId);
-    }
 
     public get lightReceive(): boolean {
         return this._lightReceive;

@@ -72,6 +72,14 @@ export class LayaXRenderElement2D implements IRenderElement2D, IRenderStateListe
             p(rs?.blendEquationAlpha,  Shader3D.BLEND_EQUATION_ALPHA, D.blendEquationAlpha));
     }
 
+    set textureKey(value: number) {
+        this._elem2dI32[2] = value;
+    }
+
+    get textureKey(): number {
+        return this._elem2dI32[2];
+    }
+
     // type — 直写共享 Elem2DProps 块（槽 0），零跨界
     set type(v: number) { this._elem2dI32[0] = v; }
     get type(): number { return this._elem2dI32[0]; }

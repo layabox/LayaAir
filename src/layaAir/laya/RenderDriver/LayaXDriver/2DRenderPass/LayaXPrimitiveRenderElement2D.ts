@@ -23,18 +23,6 @@ export class LayaXPrimitiveRenderElement2D extends LayaXRenderElement2D
         return this._elem2dI32[1];
     }
 
-    /**
-     * @en Texture key encoding shader define bits + texture ID. Shared block slot 2.
-     * @zh 纹理键编码着色器宏定义位和纹理ID。直写共享 Elem2DProps 块（槽 2）。
-     */
-    set textureKey(value: number) {
-        this._elem2dI32[2] = value;
-    }
-
-    get textureKey(): number {
-        return this._elem2dI32[2];
-    }
-
     // Web primitive 第 1 层选择：!material && primitive → primitive sd
     protected _pickMaterialSD(): LayaXShaderData | null {
         return this._materialShaderData ?? this._primitiveShaderData ?? null;
