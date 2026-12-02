@@ -101,6 +101,9 @@ export abstract class BaseOptimizeRender implements ISpineRender {
     /** @internal Vertex animations already warned about when selected in Bake mode. */
     private _bakeVertexAnimationWarnings: Set<string> = new Set();
 
+    /** @internal Skins already warned about when sequences require CPU rendering. */
+    private _sequenceFallbackWarnings: Set<number> = new Set();
+
     public get mode(): ESpineRenderMode {
         return this._mode;
     }
@@ -109,7 +112,7 @@ export abstract class BaseOptimizeRender implements ISpineRender {
         if (this._mode === value) return;
         
         if (value !== ESpineRenderMode.Normal && this._optimize.maxBoneNumber > SpineConst.MAX_BONES) {
-            console.warn("The number of Bones :", this._optimize.maxBoneNumber, " > ", SpineConst.MAX_BONES, ", use CPU caculation");
+            console.warn(`Spine: bone count ${this._optimize.maxBoneNumber} exceeds the limit of ${SpineConst.MAX_BONES}; falling back to CPU rendering.`);
             value = ESpineRenderMode.Normal;
         }
 
@@ -539,6 +542,7 @@ export abstract class BaseOptimizeRender implements ISpineRender {
         this._skeleton = null;
         this._optimize = null;
         this._bakeVertexAnimationWarnings.clear();
+        this._sequenceFallbackWarnings.clear();
         if (this._state) {
             this._state.clearListeners();
         }
@@ -604,10 +608,17 @@ export abstract class BaseOptimizeRender implements ISpineRender {
 
         let skinAniData = currentAnimator.skinDataArray[skinAttach.index];
         let isNormalRender = skinAttach.isNormalRender || currentAnimator.hasClip || (skinAniData && skinAniData.isNormalRender);
+        if (skinAttach.hasSequence
+            && (this.mode === ESpineRenderMode.Optimize || this.mode === ESpineRenderMode.Bake)
+            && !this._sequenceFallbackWarnings.has(skinAttach.index)
+        ) {
+            this._sequenceFallbackWarnings.add(skinAttach.index);
+            console.warn(`Spine: skin "${skinAttach.name}" contains Sequence attachments; falling back to CPU rendering.`);
+        }
         if (!isNormalRender && (this.mode === ESpineRenderMode.Optimize || this.mode === ESpineRenderMode.Bake)) {
 
             if (skinAttach.vertexBones > 4) {
-                console.warn(`In FastRender mode - Current skin: ${skinAttach.name} has ${skinAttach.vertexBones} bones influencing each vertex. This exceeds the recommended limit of 4 bones per vertex.`);
+                console.warn(`Spine: skin "${skinAttach.name}" has up to ${skinAttach.vertexBones} bones per vertex, exceeding the FastRender limit of 4; rendering may be incorrect.`);
             }
 
             if (

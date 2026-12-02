@@ -484,6 +484,9 @@ export class SkinAttach {
      * @zh 表示是否使用普通渲染。
      */
     isNormalRender: boolean;
+
+    /** @internal Whether this skin contains sequence attachments, including inherited ones. */
+    hasSequence: boolean = false;
     /**
      * @en Main vertex buffer creator.
      * @zh 主顶点缓冲区创建器。
@@ -595,6 +598,15 @@ export class SkinAttach {
                     });
                 }
             }
+
+            // Sequences can change UVs and atlas pages every frame, which the fixed
+            // GPU buffers cannot represent. Include inherited and inactive attachments.
+            map.forEach(parse => {
+                if ((parse.sourceData as spine.RegionAttachment)?.sequence) {
+                    this.hasSequence = true;
+                    this.isNormalRender = true;
+                }
+            });
 
             if (!map.get(null)) {
                 let nullAttachment = new AttachmentParse();
