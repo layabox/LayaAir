@@ -159,6 +159,8 @@ export interface IGraphicsOp2DHandle {
  */
 export interface IRender2DDataHandle {
     needUseMatrix: boolean;
+    /** @internal Share a live byte range with the render backend. Unbind with null before resizing or transferring its buffer. */
+    setSharedBufferView?(binding: number, view: ArrayBufferView | null): void;
     inheriteRenderData(context: IRenderContext2D): void;
     destroy(): void;
 }
@@ -213,8 +215,6 @@ export interface IGraphicsCommandStreamDataHandle extends IRender2DDataHandle, I
  */
 export interface I2DBaseRenderDataHandle extends IRender2DDataHandle {
     lightReceive: boolean;
-    /** @internal Bind the current sequence-frame instance views for native batching. */
-    bindSequenceFrameData?(runtime: ArrayBufferLike, config: ArrayBufferLike, slot: number, textureId: number): void;
 }
 
 /**

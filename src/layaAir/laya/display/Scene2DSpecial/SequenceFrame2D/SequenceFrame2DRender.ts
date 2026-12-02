@@ -30,6 +30,11 @@ type SequenceFrame2DElement = IRenderElement2D & {
     _sequenceFrame2DRender?: SequenceFrame2DRender;
 };
 
+const enum SequenceFrameBufferBinding {
+    Runtime = 0,
+    Config = 1,
+}
+
 export class SequenceFrame2DRender extends BaseRenderNode2D {
     static defaultMaterial: Material;
 
@@ -135,6 +140,7 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
     private _configVertexBuffer: IVertexBuffer;
     private _runtimeBufferData: Float32Array;
     private _configBufferData: Float32Array;
+    private _batchRuntimeView: Float32Array | null = null;
     private _activeInstanceCount: number = 0;
 
     get cycles(): number {
@@ -256,8 +262,6 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
         }
 
         this._applyTextureToShaderData(this._baseRender2DTexture);
-        if (this._instanceID >= 0)
-            this._bindBatchData();
         this._markConfigDirty(true);
     }
 
@@ -362,15 +366,10 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
 
         SequenceFrame2DRender._releaseInstanceID(this._instanceID);
         this._instanceID = -1;
-        this._activeInstanceCount = 0;
-        this._runtimeBufferData = null;
-        this._configBufferData = null;
-        this._bindBatchData();
+        this._setInstanceActive(false);
+        this._setInstanceDataViews(null, null);
         this._lastMatrix.fill(NaN);
         this._lastAlpha = NaN;
-
-        if (this._renderGeometry)
-            this._renderGeometry.instanceCount = 0;
     }
 
     private _bindInstanceDataViews(): void {
@@ -383,14 +382,25 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
         const configStride = SequenceFrame2DShader.CONFIG_FLOAT_STRIDE;
         const runtimeOffset = this._instanceID * runtimeStride;
         const configOffset = this._instanceID * configStride;
-        this._runtimeBufferData = SequenceFrame2DRender._runtimeDataBuffer.subarray(runtimeOffset, runtimeOffset + runtimeStride);
-        this._configBufferData = SequenceFrame2DRender._configDataBuffer.subarray(configOffset, configOffset + configStride);
-        this._bindBatchData();
+        this._setInstanceDataViews(
+            SequenceFrame2DRender._runtimeDataBuffer.subarray(runtimeOffset, runtimeOffset + runtimeStride),
+            SequenceFrame2DRender._configDataBuffer.subarray(configOffset, configOffset + configStride)
+        );
     }
 
-    private _bindBatchData(): void {
-        this._renderHandle.bindSequenceFrameData?.(SequenceFrame2DRender._runtimeDataBuffer.buffer,
-            SequenceFrame2DRender._configDataBuffer.buffer, this._instanceID, this._baseRender2DTexture?.id ?? -1);
+    private _setInstanceDataViews(runtime: Float32Array | null, config: Float32Array | null): void {
+        this._runtimeBufferData = runtime;
+        this._configBufferData = config;
+        if (this._batchRuntimeView)
+            this._setBatchRuntimeView(runtime);
+        this._renderHandle.setSharedBufferView?.(SequenceFrameBufferBinding.Config, config);
+    }
+
+    private _setBatchRuntimeView(view: Float32Array | null): void {
+        if (this._batchRuntimeView !== view) {
+            this._batchRuntimeView = view;
+            this._renderHandle.setSharedBufferView?.(SequenceFrameBufferBinding.Runtime, view);
+        }
     }
 
     private _setInstanceActive(active: boolean): void {
@@ -402,8 +412,16 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
         }
 
         this._activeInstanceCount = count;
-        if (this._renderGeometry)
+        if (this._renderGeometry) {
             this._renderGeometry.instanceCount = count;
+            // A batch can forward this element directly when its texture forms a singleton.
+            if (count)
+                this._renderGeometry.setDrawElemenParams(6, 0);
+            else
+                this._renderGeometry.clearRenderParams();
+        }
+        if (!count)
+            this._setBatchRuntimeView(null);
     }
 
     constructor() {
@@ -604,7 +622,8 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
         const geometry = this._renderGeometry = LayaGL.renderDeviceFactory.createRenderGeometryElement(MeshTopology.Triangles, DrawType.DrawElementInstance);
         geometry.bufferState = LayaGL.renderDeviceFactory.createBufferState();
         geometry.indexFormat = IndexFormat.UInt16;
-        geometry.setDrawElemenParams(6, 0);
+        if (this._activeInstanceCount)
+            geometry.setDrawElemenParams(6, 0);
         geometry.instanceCount = this._activeInstanceCount;
         geometry.bufferState.applyState([SequenceFrame2DShader._vbs, this._runtimeVertexBuffer, this._configVertexBuffer], SequenceFrame2DShader._ibs);
 
@@ -646,6 +665,9 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
         if (!this._spriteShaderData || !value)
             return;
         this._spriteShaderData.setTexture(BaseRenderNode2D.BASERENDER2DTEXTURE, value);
+        const element = this._renderElements[0];
+        if (element && "textureKey" in element)
+            element.textureKey = value.id;
         if (value.gammaCorrection !== 1)
             this._spriteShaderData.addDefine(ShaderDefines2D.GAMMATEXTURE);
         else
@@ -682,6 +704,8 @@ export class SequenceFrame2DRender extends BaseRenderNode2D {
 
         this._setInstanceActive(true);
         this._runtimeVertexBuffer.setData(data.buffer, 0, data.byteOffset, SequenceFrame2DShader.RUNTIME_FLOAT_STRIDE * 4);
+        // Another pass can consume queued uploads before this renderer updates a restarted slot.
+        this._setBatchRuntimeView(data);
         this.boundsChange = false;
     }
 

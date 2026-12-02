@@ -21,6 +21,8 @@ export interface WebGL2DStencilState {
  */
 export interface IRenderElement2D {
     type: number;
+    /** @internal Texture identity used by the batch provider for this element type. */
+    textureKey?: number;
     geometry: IRenderGeometryElement;
     materialShaderData: ShaderData;
     value2DShaderData: ShaderData;

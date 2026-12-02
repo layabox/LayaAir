@@ -16,18 +16,6 @@ export class GLESPrimitiveRenderElement2D extends GLESRenderElement2D implements
         return this._elem2dI32[1];
     }
 
-    /**
-     * @en Texture key encoding shader define bits + texture ID. Shared block slot 2.
-     * @zh 纹理键编码着色器宏定义位和纹理ID。直写共享 Elem2DProps 块（槽 2）。
-     */
-    set textureKey(value: number) {
-        this._elem2dI32[2] = value;
-    }
-
-    get textureKey(): number {
-        return this._elem2dI32[2];
-    }
-
     protected init(): void {
         this._nativeObj = new (window as any).conchGLESPrimitiveRenderElement2D();
         (window as any).conchGLESRenderElement2D.setCompileDefine(RTShaderPass.getGlobalCompileDefine()._nativeObj);
