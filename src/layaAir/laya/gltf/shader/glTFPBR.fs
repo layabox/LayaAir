@@ -287,6 +287,10 @@ void main()
     surfaceColor.rgb = sceneLitFog(surfaceColor.rgb);
     #endif // FOG
 
+    #ifndef TRANSPARENT
+    surfaceColor.a = 1.0;
+    #endif // TRANSPARENT
+
     gl_FragColor = surfaceColor;
 
 #else DEBUG
