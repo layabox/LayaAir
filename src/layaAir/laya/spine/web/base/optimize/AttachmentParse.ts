@@ -132,6 +132,13 @@ export class AttachmentParse {
         let darkColor:spine.Color = slot.darkColor;
         // let boneMap:number[] = AttachmentParse.boneMap;
 
+        if (attachment instanceof spine.RegionAttachment || attachment instanceof spine.MeshAttachment) {
+            // Sequence attachments have no region until their first render. Initialize the
+            // setup frame so template preprocessing can read valid UVs and atlas pages.
+            if (attachment.sequence)
+                attachment.sequence.apply({ sequenceIndex: -1 } as spine.Slot, attachment);
+        }
+
         if (attachment instanceof spine.RegionAttachment) {
             attchmentColor = attachment.color;
             let region = attachment as spine.RegionAttachment;
