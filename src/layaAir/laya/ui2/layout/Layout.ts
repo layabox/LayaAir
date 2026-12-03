@@ -468,7 +468,7 @@ export class Layout implements ILayout {
     }
 
     protected applyNone() {
-        SpriteUtils.getChildrenBounds(this._owner, false, this._foldInvisibles, false, s_rect);
+        SpriteUtils.getChildrenBounds(this._owner, false, this._foldInvisibles, true, s_rect);
         this.setContentSize(Math.max(0, Math.ceil(s_rect.right)), Math.max(0, Math.ceil(s_rect.bottom)));
     }
 
