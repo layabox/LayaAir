@@ -307,10 +307,14 @@ export class RTGraphicsCommandStreamDataHandle extends RTRender2DDataHandle impl
     syncGraphicsOps(ops: ReadonlyArray<IGraphicsOp2D>): void {
         let nativeOps = this._graphicsNativeOps;
         let count = ops ? ops.length : 0;
+        let prefix = 0;
+        let commonCount = Math.min(count, nativeOps.length);
+        while (prefix < commonCount && nativeOps[prefix] === ((ops[prefix] as IGraphicsOp2D & RTGraphicsNativeOpCarrier)._nativeObj || null))
+            prefix++;
         nativeOps.length = count;
-        for (let i = 0; i < count; i++)
+        for (let i = prefix; i < count; i++)
             nativeOps[i] = (ops[i] as IGraphicsOp2D & RTGraphicsNativeOpCarrier)._nativeObj || null;
-        this._nativeObj.syncGraphicsOps(nativeOps, count);
+        this._nativeObj.syncGraphicsOps(nativeOps, count, prefix);
         // syncGraphicsOps updates the native flag internally; mirror it without a second FFI.
         this._setNeedUseMatrixLocal(count === 0);
 		this._graphicsOpsActive = count > 0;

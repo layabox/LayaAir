@@ -13,6 +13,7 @@ type NativeHandle = unknown;
 type NativeInternalTexture = InternalTexture & { _nativeObj?: NativeHandle };
 
 type RTGraphicsNativeOp = {
+	resetForReuse?(commandIndex: number, buffer: ArrayBuffer): boolean;
 	setPayload(buffer: ArrayBuffer): void;
 	setTexture(texture: NativeHandle, textureId: number): void;
 	setTextureArray(textures: NativeHandle[], textureIds: number[]): void;
@@ -21,6 +22,10 @@ type RTGraphicsNativeOp = {
 };
 
 type RTGraphicsNativeCtor = new (owner: NativeHandle, commandIndex: number, payload: ArrayBuffer) => RTGraphicsNativeOp;
+
+// Only detached native wrappers are cached. destroy() releases their payload and texture references.
+const nativeOpPools = new WeakMap<RTGraphicsNativeCtor, RTGraphicsNativeOp[]>();
+const maxIdleNativeOpsPerType = 64;
 
 type RTGraphicsNativeWindow = Window & {
 	conchRTTextureQuadGraphicsOp?: RTGraphicsNativeCtor;
@@ -50,6 +55,7 @@ function getNativeWindow(): RTGraphicsNativeWindow {
 export abstract class RTGraphicsOp2D implements IGraphicsOp2D {
 	dirtyFlags: GraphicsOp2DDirtyFlag = GraphicsOp2DDirtyFlag.All;
 	protected _nativeObj: RTGraphicsNativeOp | null = null;
+	private _nativeOpPool: RTGraphicsNativeOp[] | null = null;
 	protected _version: number = 0;
 	protected _retainedRecordCount: number = 0;
 	private _texture: GraphicsOp2DTextureHost | null = null;
@@ -172,8 +178,13 @@ export abstract class RTGraphicsOp2D implements IGraphicsOp2D {
 	}
 
 	destroy(): void {
-		if (this._nativeObj)
-			this._nativeObj.destroy();
+		let nativeOp = this._nativeObj;
+		if (nativeOp) {
+			nativeOp.destroy();
+			if (this._nativeOpPool && this._nativeOpPool.length < maxIdleNativeOpsPerType)
+				this._nativeOpPool.push(nativeOp);
+		}
+		this._nativeOpPool = null;
 		this._nativeObj = null;
 		this._texture = null;
 		this._textureInternal = null;
@@ -310,7 +321,18 @@ export abstract class RTGraphicsOp2D implements IGraphicsOp2D {
 
 	private _createNativeObject(): RTGraphicsNativeOp | null {
 		let ctor = this._getNativeConstructor();
-		return ctor ? new ctor(null, this.commandIndex, this._buffer) : null;
+		if (!ctor)
+			return null;
+		if ((this.kind === GraphicsOp2DKind.TextureQuad || this.kind === GraphicsOp2DKind.Mesh) && ctor.prototype.resetForReuse) {
+			let pool = nativeOpPools.get(ctor);
+			if (!pool)
+				nativeOpPools.set(ctor, pool = []);
+			this._nativeOpPool = pool;
+			let idle = pool.pop();
+			if (idle && idle.resetForReuse(this.commandIndex, this._buffer))
+				return idle;
+		}
+		return new ctor(null, this.commandIndex, this._buffer);
 	}
 
 	private _getNativeConstructor(): RTGraphicsNativeCtor | null {
