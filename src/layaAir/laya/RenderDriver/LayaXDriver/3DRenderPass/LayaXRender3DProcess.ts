@@ -1,7 +1,8 @@
+import { BaseCamera } from "../../../d3/core/BaseCamera";
 import { Camera, CameraClearFlags, CameraEventFlags, DecalMode } from "../../../d3/core/Camera";
 import { ShadowMode } from "../../../d3/core/light/ShadowMode";
 import { ShadowMapFormat, ShadowUtils } from "../../../d3/core/light/ShadowUtils";
-import type { CommandBuffer } from "../../../d3/core/render/command/CommandBuffer";
+import { CommandBuffer } from "../../../d3/core/render/command/CommandBuffer";
 import { RenderContext3D } from "../../../d3/core/render/RenderContext3D";
 import { Scene3D } from "../../../d3/core/scene/Scene3D";
 import { DepthPass } from "../../../d3/depthMap/DepthPass";
@@ -12,6 +13,7 @@ import { Viewport } from "../../../maths/Viewport";
 import { RenderClearFlag } from "../../../RenderEngine/RenderEnum/RenderClearFlag";
 import { RenderTargetFormat } from "../../../RenderEngine/RenderEnum/RenderTargetFormat";
 import { DepthTextureMode, RenderTexture } from "../../../resource/RenderTexture";
+import { Texture2D } from "../../../resource/Texture2D";
 import { Stat } from "../../../utils/Stat";
 import { IRender3DProcess, IRenderContext3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { ISceneRenderManager } from "../../DriverDesign/3DRenderPass/ISceneRenderManager";
@@ -32,6 +34,7 @@ export class LayaXRender3DProcess implements IRender3DProcess {
 
     private _renderPass: LayaXForwardAddRP = new LayaXForwardAddRP();
     private _decalRenderPass: DecalRenderPass;
+    private _blitOpaqueBuffer: CommandBuffer;
 
     protected _defaultDepthTex: RenderTexture;
     protected _defaultShadowMap: RenderTexture;
@@ -56,6 +59,7 @@ export class LayaXRender3DProcess implements IRender3DProcess {
     }
 
     destroy(): void {
+        this._blitOpaqueBuffer?.clear();
         this._decalRenderPass?.destroy();
         this._decalRenderPass = null;
         this._renderPass = null;
@@ -128,7 +132,18 @@ export class LayaXRender3DProcess implements IRender3DProcess {
         renderpass.enableCMD = Stat.enableCameraCMD;
         renderpass.setBeforeForwardCmds(this._getCameraCommands(camera, CameraEventFlags.BeforeForwardOpaque));
         renderpass.setBeforeSkyboxCmds(this._getCameraCommands(camera, CameraEventFlags.BeforeSkyBox));
-        renderpass.setBeforeTransparentCmds(camera._cameraEventCommandBuffer[CameraEventFlags.BeforeTransparent]);
+        let beforeTransparent = camera._cameraEventCommandBuffer[CameraEventFlags.BeforeTransparent];
+        this._blitOpaqueBuffer?.clear();
+        if (camera.opaquePass && camera._opaqueTexture) {
+            const blit = this._blitOpaqueBuffer || (this._blitOpaqueBuffer = new CommandBuffer());
+            const cameraData = context.cameraData;
+            // The camera bind group must not sample the destination while the blit writes it.
+            blit.setShaderDataTexture(cameraData, BaseCamera.OPAQUETEXTURE, Texture2D.blackTexture);
+            blit.blitScreenQuad(renderRT, camera._opaqueTexture);
+            blit.setShaderDataTexture(cameraData, BaseCamera.OPAQUETEXTURE, cameraData.getTexture(BaseCamera.OPAQUETEXTURE));
+            beforeTransparent = [blit, ...(beforeTransparent || [])];
+        }
+        renderpass.setBeforeTransparentCmds(beforeTransparent);
 
         // Skybox render node
         if (clearFlag == CameraClearFlags.Sky) {

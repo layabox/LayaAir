@@ -1,13 +1,15 @@
 import { Camera } from "../../../../../d3/core/Camera";
+import { BlitScreenQuadCMD } from "../../../../../d3/core/render/command/BlitScreenQuadCMD";
 import { CommandBuffer } from "../../../../../d3/core/render/command/CommandBuffer";
 import { CameraCullInfo } from "../../../../../d3/shadowMap/ShadowSliceData";
 import { Color } from "../../../../../maths/Color";
 import { Vector4 } from "../../../../../maths/Vector4";
 import { Viewport } from "../../../../../maths/Viewport";
-import { DepthTextureMode } from "../../../../../resource/RenderTexture";
+import { DepthTextureMode, RenderTexture } from "../../../../../resource/RenderTexture";
 import { ISceneRenderManager } from "../../../../DriverDesign/3DRenderPass/ISceneRenderManager";
 import { InternalRenderTarget } from "../../../../DriverDesign/RenderDevice/InternalRenderTarget";
 import { IRenderCMD } from "../../../../DriverDesign/RenderDevice/IRenderCMD";
+import type { GLESBlitQuadCMDData } from "../../../../OpenGLESDriver/3DRenderPass/GLESRenderCMD/GLES3DRenderCMD";
 import { RTCameraNodeData } from "../RT3DRenderModuleData";
 import { RTBaseRenderNode } from "../RTBaseRenderNode";
 import { NativeMemory } from "../../NativeMemory";
@@ -63,7 +65,17 @@ export class RTForwardAddClusterRP {
         this._u32[RTForwardAddClusterRPSlot.depthTextureMode] = value;
     }
 
-    blitOpaqueBuffer: CommandBuffer;//TODO
+    private _opaqueTextureBlit: BlitScreenQuadCMD;
+
+    setOpaqueTextureBlit(source: RenderTexture, dest: RenderTexture): void {
+        if (!dest && !this._opaqueTextureBlit)
+            return;
+        this._opaqueTextureBlit?.recover();
+        this._opaqueTextureBlit = dest ? BlitScreenQuadCMD.create(source, dest) : null;
+        this._opaqueTextureBlit?.run();
+        const cmd = this._opaqueTextureBlit?.getRenderCMD() as GLESBlitQuadCMDData;
+        this._nativeObj.setOpaqueTextureBlit(cmd ? cmd._nativeObj : null);
+    }
 
     private _depthTarget: InternalRenderTarget;
     public get depthTarget(): InternalRenderTarget {

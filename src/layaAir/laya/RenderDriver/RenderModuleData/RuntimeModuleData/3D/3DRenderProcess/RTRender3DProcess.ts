@@ -56,6 +56,7 @@ export class RTRender3DProcess implements IRender3DProcess {
     destroy(): void {
         this._decalRenderPass?.destroy();
         this._decalRenderPass = null;
+        this._renderPass?.mainRenderpass.setOpaqueTextureBlit(null, null);
         this._renderPass = null;
     }
 
@@ -176,14 +177,7 @@ export class RTRender3DProcess implements IRender3DProcess {
             (window as any).conchRT3DRenderProcess._removePreDrawUniformMap("Shadow", (context as any)._nativeObj);
         }
         context.preDrawUniformMaps = context.preDrawUniformMaps;
-        //let needBlitOpaque = camera.opaquePass;
-        // renderpass.enableOpaqueTexture = needBlitOpaque;
-        // if (needBlitOpaque) {
-        //     let rt = camera._opaqueTexture;
-        //     renderpass.opaquePassCommandBuffer.clear();
-        //     renderpass.opaquePassCommandBuffer.blitScreenQuad(renderRT, rt);
-        //     renderpass.opaquePassCommandBuffer = renderpass.opaquePassCommandBuffer;
-        // }
+        renderpass.setOpaqueTextureBlit(renderRT, camera.opaquePass ? camera._opaqueTexture : null);
 
 
         if (Stat.enablePostprocess && camera.postProcess && camera.postProcess.enable && camera.postProcess.effects.length > 0) {
