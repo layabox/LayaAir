@@ -93,6 +93,7 @@ export class DDSTextureInfo {
         let layaTexFormat = TextureFormat.DXT1;
         let dataOffset = header[DDS_HEADER_SIZE] + 4;
         let blockBytes = 1;
+        let bpp = 0;
         // todo  DXT10  unCompressed texture ?
         switch (fourCC) {
             case FOURCC_DXT1:
@@ -110,10 +111,12 @@ export class DDSTextureInfo {
                 break;
             case FOURCC_D3DFMT_R16G16B16A16F:
                 layaTexFormat = TextureFormat.R16G16B16A16;
+                bpp = 64;
                 blockBytes = 4;
                 break;
             case FOURCC_D3DFMT_R32G32B32A32F:
                 layaTexFormat = TextureFormat.R32G32B32A32;
+                bpp = 128;
                 blockBytes = 4;
                 break;
             default:
@@ -133,7 +136,7 @@ export class DDSTextureInfo {
             throw "Compressed textures are not supported on this platform.";
         }
 
-        return new DDSTextureInfo(width, height, mipmapCount, isCube, 0, blockBytes, dataOffset, layaTexFormat, isCompressed, source);
+        return new DDSTextureInfo(width, height, mipmapCount, isCube, bpp, blockBytes, dataOffset, layaTexFormat, isCompressed, source);
     }
 
 }

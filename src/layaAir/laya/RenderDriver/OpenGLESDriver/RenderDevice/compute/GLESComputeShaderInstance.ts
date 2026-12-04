@@ -139,7 +139,7 @@ export class GLESComputeShaderInstance implements IComputeShader {
                 else {
                     let typeStr = GLSLCodeGenerator.getAttributeType(uniform.uniformtype);
                     if (typeStr != "") {
-                        uniformsStr += `layout(binding=${currentBinding++}) uniform ${typeStr} ${uniform.propertyName};\n`;
+                        uniformsStr += `uniform ${typeStr} ${uniform.propertyName};\n`;
                     }
                 }
             });
@@ -201,16 +201,15 @@ export class GLESComputeShaderInstance implements IComputeShader {
 
         let computeCode = vs.join('\n');
         let dstCS = vsVersion + computeHead + defineStr + computeCode;
-        debugger
-        // 预处理
+        // Native builds without GLSL reflection use the supplied uniform maps.
         let preprocessRes = this._nativeObj.preprocess(dstCS, 'compute');
-        if (!preprocessRes.success) {
+        if (preprocessRes && !preprocessRes.success) {
             console.error(`GLESComputeShaderInstance ${this.name} preprocess error:`, preprocessRes.info_log);
             return {};
         }
 
         // 处理 SSBO
-        if (preprocessRes.ssbos && preprocessRes.ssbos.length > 0) {
+        if (preprocessRes?.ssbos && preprocessRes.ssbos.length > 0) {
             // 检查是否有新增的 SSBO
             const exists = new Map<number, UniformProperty>();
             for (const uniformMap of uniformMaps) {
@@ -335,4 +334,4 @@ export class GLESComputeShaderInstance implements IComputeShader {
     _disposeResource(): void {
 		this._nativeObj.destroy();
 	}
-} 
+}

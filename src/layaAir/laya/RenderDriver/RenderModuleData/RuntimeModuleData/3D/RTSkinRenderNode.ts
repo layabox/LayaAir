@@ -59,14 +59,10 @@ export class RTSkinRenderNode extends RTBaseRenderNode implements ISkinRenderNod
     }
     setBones(value: Sprite3D[]): void {
         this._nativeObj.clearBoneTransform();
-        for (var i = 0, n = value.length; i < n; i++) {
-            if (value[i]) {
-                this._nativeObj.addBoneTransform((value[i].transform as RTTransform3D)._nativeObj);
-                this.boneNums++;
-            }
-
+        this.boneNums = value.length;
+        for (const bone of value) {
+            this._nativeObj.addBoneTransform(bone ? (bone.transform as RTTransform3D)._nativeObj : null);
         }
-
     }
 
     setSkinnedData(value: Array<Float32Array[]>): void {

@@ -1,6 +1,6 @@
 import { Laya } from "../../../../Laya";
 import { Laya3DRender } from "../../../d3/RenderObjs/Laya3DRender";
-import { NotImplementedError } from "../../../utils/Error";
+import { RTComputeCommandAppatchCMD } from "../../RenderModuleData/RuntimeModuleData/3D/3DRenderProcess/RTComputeCommandAppatchCMD";
 import { IRender3DProcess, IRenderContext3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { I3DRenderPassFactory } from "../../DriverDesign/3DRenderPass/I3DRenderPassFactory";
 import { IBatchModuleAgent } from "../../DriverDesign/3DRenderPass/IBatchModuleAgent";
@@ -20,8 +20,8 @@ export class GLES3DRenderPassFactory implements I3DRenderPassFactory {
     createMeshRenderBatchModule(): IBatchModuleAgent {
         return new GLESMeshRenderBatchAgent();
     }
-    createComputeCommandAppatchCMD?(): ComputeCommandAppatchCMD {
-        throw new NotImplementedError;
+    createComputeCommandAppatchCMD(): ComputeCommandAppatchCMD {
+        return new RTComputeCommandAppatchCMD();
     }
 
     createRender3DProcess(): IRender3DProcess {

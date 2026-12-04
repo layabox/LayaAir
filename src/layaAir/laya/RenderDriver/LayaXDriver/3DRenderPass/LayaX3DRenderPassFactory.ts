@@ -6,6 +6,7 @@ import { Laya3DRender } from "../../../d3/RenderObjs/Laya3DRender";
 import { SubShader } from "../../../RenderEngine/RenderShader/SubShader";
 import { IRender3DProcess, IRenderContext3D, IRenderElement3D, ISkinRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { I3DRenderPassFactory } from "../../DriverDesign/3DRenderPass/I3DRenderPassFactory";
+import { RTComputeCommandAppatchCMD } from "../../RenderModuleData/RuntimeModuleData/3D/3DRenderProcess/RTComputeCommandAppatchCMD";
 import { DrawNodeCMDData, BlitQuadCMDData, DrawElementCMDData, SetViewportCMD, SetRenderTargetCMD } from "../../DriverDesign/3DRenderPass/IRender3DCMD";
 import { ISceneRenderManager } from "../../DriverDesign/3DRenderPass/ISceneRenderManager";
 import { SetRenderDataCMD, SetShaderDefineCMD, RenderCMDType } from "../../DriverDesign/RenderDevice/IRenderCMD";
@@ -342,6 +343,10 @@ class LayaXSetRenderTargetCMD extends SetRenderTargetCMD {
 import { Viewport } from "../../../maths/Viewport";
 
 export class LayaX3DRenderPassFactory implements I3DRenderPassFactory {
+    createComputeCommandAppatchCMD(): RTComputeCommandAppatchCMD {
+        return new RTComputeCommandAppatchCMD();
+    }
+
     createRender3DProcess(): IRender3DProcess {
         return new LayaXRender3DProcess();
     }
