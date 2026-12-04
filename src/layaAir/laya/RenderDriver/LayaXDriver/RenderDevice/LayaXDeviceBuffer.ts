@@ -69,13 +69,16 @@ export class LayaXDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
     }
 
     copyToBuffer(buffer: IVertexBuffer | IDeviceBuffer, sourceOffset: number, destOffset: number, byteLength: number): void {
+        let copied: boolean;
         if (buffer instanceof LayaXVertexBuffer) {
-            this._nativeObj.copyToVertexBuffer((buffer as LayaXVertexBuffer)._nativeObj, sourceOffset, destOffset, byteLength);
+            copied = this._nativeObj.copyToVertexBuffer(buffer._nativeObj, sourceOffset, destOffset, byteLength);
         } else if (buffer instanceof LayaXDeviceBuffer) {
-            this._nativeObj.copyToDeviceBuffer((buffer as LayaXDeviceBuffer)._nativeObj, sourceOffset, destOffset, byteLength);
+            copied = this._nativeObj.copyToDeviceBuffer(buffer._nativeObj, sourceOffset, destOffset, byteLength);
         } else {
             throw new Error("LayaXDeviceBuffer.copyToBuffer() invalid buffer type");
         }
+        if (!copied)
+            throw new Error("LayaXDeviceBuffer.copyToBuffer() failed to record buffer copy");
     }
 
     copyToTexture(): void {

@@ -124,27 +124,11 @@ export class LayaXForwardAddRP {
     }
 
     setAfterEventCmd(value: CommandBuffer[]): void {
-        if (value && value.length > 0) {
-            this._nativeObj.clearAfterAllRenderCmds();
-            value.forEach(element => {
-                element._apply(false);
-                this._nativeObj.addAfterAllRenderCmds(this._getRenderCMDArray(element._renderCMDs));
-            });
-        } else {
-            this._nativeObj.clearAfterAllRenderCmds();
-        }
+        this._nativeObj.addAfterAllRenderCmds(LayaXForwardAddClusterRP.collectCameraCommands(value));
     }
 
     setBeforeImageEffect(value: CommandBuffer[]): void {
-        if (value && value.length > 0) {
-            this._nativeObj.clearBeforeImageEffectCmds();
-            value.forEach(element => {
-                element._apply(false);
-                this._nativeObj.addBeforeImageEffectCmds(this._getRenderCMDArray(element._renderCMDs));
-            });
-        } else {
-            this._nativeObj.clearBeforeImageEffectCmds();
-        }
+        this._nativeObj.addBeforeImageEffectCmds(LayaXForwardAddClusterRP.collectCameraCommands(value));
     }
 
     destroy() {

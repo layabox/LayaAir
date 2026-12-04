@@ -194,7 +194,7 @@ export class LayaXForwardAddClusterRP {
         this._i32[MSlot.ScissorH] = value.w;
     }
 
-    private _getRenderCMDArray(buffers: CommandBuffer[]): any[] {
+    static collectCameraCommands(buffers: CommandBuffer[]): any[] {
         const commands: any[] = [];
         // Each submission replaces the native phase's command list.
         for (const buffer of buffers || []) {
@@ -210,15 +210,15 @@ export class LayaXForwardAddClusterRP {
     }
 
     setBeforeSkyboxCmds(value: CommandBuffer[]): void {
-        this._nativeObj.addBeforeSkyboxCmds(this._getRenderCMDArray(value));
+        this._nativeObj.addBeforeSkyboxCmds(LayaXForwardAddClusterRP.collectCameraCommands(value));
     }
 
     setBeforeForwardCmds(value: CommandBuffer[]): void {
-        this._nativeObj.addBeforeForwardCmds(this._getRenderCMDArray(value));
+        this._nativeObj.addBeforeForwardCmds(LayaXForwardAddClusterRP.collectCameraCommands(value));
     }
 
     setBeforeTransparentCmds(value: CommandBuffer[]): void {
-        this._nativeObj.addBeforeTransparentCmds(this._getRenderCMDArray(value));
+        this._nativeObj.addBeforeTransparentCmds(LayaXForwardAddClusterRP.collectCameraCommands(value));
     }
 
     constructor() {

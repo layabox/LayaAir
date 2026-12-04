@@ -44,6 +44,7 @@ export class LayaXInternalTex implements InternalTexture {
 
     public set maxMipmapLevel(value: number) {
         this._nativeObj.maxMipmapLevel = value;
+        this._nativeObj.syncSamplerParams?.();
     }
     public get maxMipmapLevel() {
         return this._nativeObj.maxMipmapLevel;
