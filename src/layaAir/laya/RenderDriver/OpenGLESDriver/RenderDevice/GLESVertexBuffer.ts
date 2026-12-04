@@ -3,12 +3,14 @@ import { VertexDeclaration, VertexStateContext } from "../../../RenderEngine/Ver
 import { IDeviceBuffer } from "../../DriverDesign/RenderDevice/IDeviceBuffer";
 import { IVertexBuffer } from "../../DriverDesign/RenderDevice/IVertexBuffer";
 import { GLESGeometryUpdateBatch } from "./GLESGeometryUpdateBatch";
+import { GLESDeviceBuffer } from "./compute/GLESDeviceBuffer";
 
 export class GLESVertexBuffer implements IVertexBuffer {
     _instanceBuffer: boolean;
     _nativeObj: any;
-    constructor(targetType: BufferTargetType, bufferUsageType: BufferUsage) {
-        this._nativeObj = new (window as any).conchGLESVertexBuffer(targetType, bufferUsageType);
+    constructor(targetType: BufferTargetType, bufferUsageType: BufferUsage, private _storageBuffer?: GLESDeviceBuffer) {
+        const NativeVertexBuffer = (window as any).conchGLESVertexBuffer;
+        this._nativeObj = _storageBuffer ? new NativeVertexBuffer(_storageBuffer._nativeObj) : new NativeVertexBuffer(targetType, bufferUsageType);
     }
     private _vertexDeclaration: VertexDeclaration;
 
@@ -44,7 +46,7 @@ export class GLESVertexBuffer implements IVertexBuffer {
     }
 
     getStorageBuffer(): IDeviceBuffer {
-        throw new Error("Method not implemented.");
+        return this._storageBuffer;
     }
 
     setData(buffer: ArrayBuffer, bufferOffset: number, dataStartIndex: number, dataCount: number): void {
@@ -57,11 +59,15 @@ export class GLESVertexBuffer implements IVertexBuffer {
     }
     setDataLength(byteLength: number): void {
         GLESGeometryUpdateBatch.active?.flush();
-        this._nativeObj.setDataLength(byteLength);
+        if (this._storageBuffer)
+            this._storageBuffer.setDataLength(byteLength);
+        else
+            this._nativeObj.setDataLength(byteLength);
     }
     destroy(): void {
         GLESGeometryUpdateBatch.active?.flush();
         this._nativeObj.destroy();
+        this._storageBuffer?.destroy();
         this._bufferRef = null;
     }
 

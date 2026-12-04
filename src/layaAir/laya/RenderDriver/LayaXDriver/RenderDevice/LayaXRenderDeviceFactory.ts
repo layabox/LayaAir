@@ -85,6 +85,12 @@ export class LayaXRenderDeviceFactory implements IRenderDeviceFactory {
         return new LayaXDeviceBuffer(type);
     }
 
+    createDeviceVertexBuffer(type: EDeviceBufferUsage): IVertexBuffer {
+        const usage = EDeviceBufferUsage.VERTEX | EDeviceBufferUsage.STORAGE
+            | EDeviceBufferUsage.COPY_SRC | EDeviceBufferUsage.COPY_DST | (type & EDeviceBufferUsage.INDIRECT);
+        return new LayaXVertexBuffer(BufferUsage.Dynamic, new LayaXDeviceBuffer(usage));
+    }
+
     createBufferState(): IBufferState {
         return new LayaXBufferState();
     }

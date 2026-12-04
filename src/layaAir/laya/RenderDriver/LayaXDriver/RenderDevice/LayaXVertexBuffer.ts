@@ -2,13 +2,17 @@ import { BufferUsage } from "../../../RenderEngine/RenderEnum/BufferTargetType";
 import { VertexDeclaration, VertexStateContext } from "../../../RenderEngine/VertexDeclaration";
 import { IDeviceBuffer } from "../../DriverDesign/RenderDevice/IDeviceBuffer";
 import { IVertexBuffer } from "../../DriverDesign/RenderDevice/IVertexBuffer";
+import { LayaXDeviceBuffer } from "./LayaXDeviceBuffer";
 
 export class LayaXVertexBuffer implements IVertexBuffer {
     _instanceBuffer: boolean = false;
     _nativeObj: any;
 
-    constructor(bufferUsageType: BufferUsage) {
-        this._nativeObj = new (window as any).conchLayaXVertexBuffer(bufferUsageType);
+    constructor(bufferUsageType: BufferUsage, private _storageBuffer?: LayaXDeviceBuffer) {
+        const NativeVertexBuffer = (window as any).conchLayaXVertexBuffer;
+        this._nativeObj = _storageBuffer
+            ? new NativeVertexBuffer(bufferUsageType, _storageBuffer._nativeObj)
+            : new NativeVertexBuffer(bufferUsageType);
     }
 
     private _vertexDeclaration: VertexDeclaration;
@@ -42,19 +46,24 @@ export class LayaXVertexBuffer implements IVertexBuffer {
     }
 
     getStorageBuffer(): IDeviceBuffer {
-        throw new Error("Method not implemented.");
+        return this._storageBuffer;
     }
 
     setData(buffer: ArrayBuffer, bufferOffset: number, dataStartIndex: number, dataCount: number): void {
         this._bufferRef = buffer;
-        this._nativeObj.setData(buffer, bufferOffset, dataStartIndex, dataCount);
+        if (this._storageBuffer)
+            this._storageBuffer.setData(buffer, bufferOffset, dataStartIndex, Math.min(dataCount, buffer.byteLength - dataStartIndex));
+        else
+            this._nativeObj.setData(buffer, bufferOffset, dataStartIndex, dataCount);
     }
 
     setDataLength(byteLength: number): void {
-        this._nativeObj.setDataLength(byteLength);
+        if (this._storageBuffer) this._storageBuffer.setDataLength(byteLength);
+        else this._nativeObj.setDataLength(byteLength);
     }
 
     destroy(): void {
+        this._storageBuffer?.destroy();
         this._nativeObj.destroy();
         this._bufferRef = null;
     }

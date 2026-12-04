@@ -48,6 +48,9 @@ export class GLESDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
         if (usage & EDeviceBufferUsage.INDIRECT) {
             glUsage |= 32; // GL_DRAW_INDIRECT_BUFFER equivalent
         }
+        if (usage & EDeviceBufferUsage.VERTEX) {
+            glUsage |= 64;
+        }
 
         return glUsage;
     }
@@ -161,4 +164,4 @@ export class GLESDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
     get usage(): EDeviceBufferUsage {
         return this._usage;
     }
-} 
+}

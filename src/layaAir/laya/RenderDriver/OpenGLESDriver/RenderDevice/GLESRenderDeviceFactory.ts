@@ -87,6 +87,9 @@ export class GLESRenderDeviceFactory implements IRenderDeviceFactory {
     createDeviceBuffer(type: EDeviceBufferUsage): IDeviceBuffer {
         return new GLESDeviceBuffer(type);
     }
+    createDeviceVertexBuffer(type: EDeviceBufferUsage): IVertexBuffer {
+        return new GLESVertexBuffer(BufferTargetType.ARRAY_BUFFER, BufferUsage.Dynamic, new GLESDeviceBuffer(type));
+    }
     createEngine(config: Config, canvas: HTMLCanvas): Promise<void> {
         let engine: GLESEngine;
         let glConfig: any = { stencil: Config.isStencil, alpha: Config.isAlpha, antialias: Config.isAntialias, premultipliedAlpha: Config.premultipliedAlpha, preserveDrawingBuffer: Config.preserveDrawingBuffer, depth: Config.isDepth, failIfMajorPerformanceCaveat: Config.isfailIfMajorPerformanceCaveat, powerPreference: Config.powerPreference };
