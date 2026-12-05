@@ -207,7 +207,7 @@ export class UniformBufferManager {
         cluster = null;
         const clusters = this._clustersAll.get(alignedSize);
         let usedNumMax = -1, usedNum = -1, index = -1;
-        for (let i = clusters.length - 1; i > 0; i--) {
+        for (let i = clusters.length - 1; i >= 0; i--) {
             usedNum = clusters[i].usedNum;
             if (usedNum > usedNumMax
                 && usedNum < this.clusterMaxBlock) {
