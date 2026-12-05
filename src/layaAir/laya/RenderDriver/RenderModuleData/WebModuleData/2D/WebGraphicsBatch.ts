@@ -26,6 +26,7 @@ import { WebGraphicsCommandStreamDataHandle } from "./WebRenderDataHandle";
 
 const _STEP_ = 1024;
 const DESTROYED_TEXTURE_CHECK_INTERVAL_MS = 5000;
+const batchBufferStates = new Set<Map<IVertexBuffer, IBufferState>>();
 const TEXTURE_VARIANT_TYPE_MASK = ShaderDefines2D.DEFINE_BIT_GAMMATEXTURE
     | ShaderDefines2D.DEFINE_BIT_USE_TEX_ARRAY;
 
@@ -48,6 +49,7 @@ class BatchBuffer {
         this.indexBuffer.indexType = GraphicsDefines.GRAPHICS_INDEX_FORMAT;
         this.wholeBuffer = new Web2DGraphicsIndexBatchBuffer();
         this.wholeBuffer.buffer = this.indexBuffer;
+        batchBufferStates.add(this.bufferStates);
     }
 
     add(element: IPrimitiveRenderElement2D): IRenderGeometryElement {
@@ -103,6 +105,7 @@ class BatchBuffer {
 
     destroy(): void {
         this.clear();
+        batchBufferStates.delete(this.bufferStates);
         this.bufferStates.forEach(bufferState => bufferState.destroy());
         this.bufferStates.clear();
         this.indexBuffer.destroy();
@@ -316,6 +319,17 @@ export interface RetainedGraphicsBatches {
  * @ignore
  */
 export class WebGraphicsBatch implements IBatch2DProvider {
+    /** Drop the VAOs that still refer to this retired vertex buffer. */
+    static releaseVertexBufferStates(vertexBuffer: IVertexBuffer): void {
+        for (const states of batchBufferStates) {
+            const state = states.get(vertexBuffer);
+            if (state) {
+                state.destroy();
+                states.delete(vertexBuffer);
+            }
+        }
+    }
+
     _buffer: BatchBuffer;
     _merged: Array<IPrimitiveRenderElement2D>;
     _context: BaseBatchContext;

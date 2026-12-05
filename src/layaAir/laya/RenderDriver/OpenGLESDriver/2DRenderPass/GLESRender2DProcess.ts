@@ -71,6 +71,7 @@ export class GLESRender2DProcess implements I2DRenderPassFactory {
         return new GLESRenderElement2D();
     }
     createRenderContext2D(): GLESRenderContext2D {
+        LayaGL.onReleaseUnusedRenderResources.add(RTRender2DPassManager.releaseUnusedRenderResources);
         return new GLESRenderContext2D();
     }
     createRender2DPass(): IRender2DPass {

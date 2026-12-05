@@ -13,7 +13,7 @@ function load(source) {
     const engine = {_instance: {gpuBufferMgr: {bufferResourceChangeEpoch: 0}}};
     const ast = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
     const classes = ast.statements.filter(node => ts.isClassDeclaration(node)
-        && ['WebGPUBindGroup', 'WebGPUBindGroupCache'].includes(node.name.text));
+        && ['WebGPUBindGroup', 'BindGroupMap', 'WebGPUBindGroupCache'].includes(node.name.text));
     const code = ts.transpileModule(classes.map(node=>node.getText(ast)).join('\n'), {
         compilerOptions: {target:ts.ScriptTarget.ES2017,module:ts.ModuleKind.CommonJS}
     }).outputText;

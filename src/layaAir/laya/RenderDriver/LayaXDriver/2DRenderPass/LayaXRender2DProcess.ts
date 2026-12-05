@@ -52,6 +52,7 @@ export class LayaXRender2DProcess implements I2DRenderPassFactory {
     }
 
     createRenderContext2D(): IRenderContext2D {
+        LayaGL.onReleaseUnusedRenderResources.add(RTRender2DPassManager.releaseUnusedRenderResources);
         return new LayaXRenderContext2D();
     }
 

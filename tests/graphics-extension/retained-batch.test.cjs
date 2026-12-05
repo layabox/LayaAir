@@ -24,14 +24,14 @@ const shared = {
     Web2DGraphicsIndexBatchBuffer: class {clearBufferViews() {} destroy() {}},
     GRAPHICS_INFO_VERTEX_BLOCK_SIZE: 256
 };
-function load(file) {
+function load(file, bindings = shared) {
     const filename = path.join(root, file + '.ts');
     const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
         compilerOptions: {target: ts.ScriptTarget.ES2021, module: ts.ModuleKind.CommonJS}
     });
     const exports = {};
-    vm.runInNewContext(compiled.outputText, {exports, require: () => shared, performance: {now: () => nowMs}}, {filename});
-    Object.assign(shared, exports);
+    vm.runInNewContext(compiled.outputText, {exports, require: () => bindings, performance: {now: () => nowMs}}, {filename});
+    Object.assign(bindings, exports);
 }
 for (const file of ['maths/MathUtils3D', 'maths/Vector2', 'maths/Vector4', 'maths/Vector3',
     'Const', 'maths/Matrix', 'webgl/canvas/BlendMode',
@@ -389,5 +389,137 @@ test('WebGL keeps its borrowed primitive and returns the wrapper to the pool', (
         assert.equal(image.refs, 0);
     } finally {
         delete engine.gl;
+    }
+});
+
+function loadReleaseAPI() {
+    const local = {ILaya: {}, DefaultStaticsContext: class {}};
+    for (const name of ['utils/Delegate', 'layagl/LayaGL', '../Laya']) load(name, local);
+    return local;
+}
+
+test('public cleanup coalesces requests and runs deferred handlers after all subscribers', async () => {
+    const {LayaGL, releaseUnusedRenderResources} = loadReleaseAPI();
+    const calls = [];
+    const defer = afterRelease => afterRelease(() => calls.push('cache'));
+    const release = () => calls.push('buffers');
+    LayaGL.onReleaseUnusedRenderResources.add(defer);
+    LayaGL.onReleaseUnusedRenderResources.add(release);
+    const first = releaseUnusedRenderResources();
+    assert.equal(releaseUnusedRenderResources(), first);
+    assert.deepEqual(calls, []);
+    await first;
+    assert.deepEqual(calls, ['buffers', 'cache']);
+    LayaGL.onReleaseUnusedRenderResources.remove(release);
+    await releaseUnusedRenderResources();
+    assert.deepEqual(calls, ['buffers', 'cache', 'cache']);
+});
+
+test('2D graphics buffer stores shrink only on request and keep partially occupied stores drawable', async () => {
+    function resource() {
+        return {
+            writes: 0, destroyed: false,
+            destroy() { assert.equal(this.destroyed, false, 'resource destroyed twice'); this.destroyed = true; },
+            setData(data, dst, src, size) {
+                assert.equal(this.destroyed, false, 'upload to a retired buffer');
+                if (this.bytes) this.bytes.set(new Uint8Array(data, src, size), dst);
+                this.writes++;
+            },
+            setDataLength() {}, _setIndexDataLength(n) { this.bytes = new Uint8Array(n); }, applyState() {}
+        };
+    }
+    const releaseApi = loadReleaseAPI();
+    const local = {
+        ...shared,
+        GraphicsDefines: {...shared.GraphicsDefines, stride: 16, GRAPHICS_MAX_VERTEX: 65536, GRAPHICS_INDEX_ARRAY_TYPE: Uint16Array},
+        GRAPHICS_INFO_INDEX_BLOCK_SIZE: 1024,
+        LayaGL: {...shared.LayaGL, onReleaseUnusedRenderResources: releaseApi.LayaGL.onReleaseUnusedRenderResources, renderDeviceFactory: {
+            createBufferState: resource, createVertexBuffer: resource, createIndexBuffer: resource,
+            createShaderData: () => ({...resource(), setTexture() {}, getVector() { return null; }}), createRenderGeometryElement: geometry
+        }},
+        BatchManager: {registerProvider() {}}, BaseRender2DType: {graphics: 1}, BlendModeHandler: {initBlendMode() {}}
+    };
+    for (const name of ['Web2DGraphic2DBufferDataView', 'Web2DGraphic2DBuffer', 'WebGraphicsOp2DRuntimeBuffers',
+        'WebGraphicsBatch', 'WebRender2DPass']) load(web + '2D/' + name, local);
+    const {WebGraphicsRenderUnit: Unit, WebGraphicsRenderUnitPool: pool, WebGraphicsOpVIStorePool: stores,
+        WebRender2DPass: pass, WebRender2DPassManager: Manager} = local;
+    const owner = makeOwner(), manager = new Manager();
+    const create = n => Unit.create(n, 6, owner, shader, null);
+    const sibling = create(1024), active = create(1024);
+    const activeStore = active.viStore;
+    const siblingIndices = sibling.sourceIndexView;
+    assert.equal(sibling.viStore, activeStore);
+    const liveIB = active.sourceIndexView.owner.buffer;
+    function assertLiveIndices(value) {
+        const offset = active.sourceGeometry.drawParams.elements[0];
+        assert.deepEqual(Array.from(new Uint16Array(liveIB.bytes.buffer, offset, 6)), Array(6).fill(value));
+    }
+    active.sourceIndexView._getData().fill(17);
+    active.sourceIndexView._modify();
+    pass.uploadBuffer();
+    assertLiveIndices(17);
+    assert.ok(local.Web2DGraphicsIndexBuffer._uploadScratch);
+    const neverUploaded = create(1024);
+    assert.equal(neverUploaded.viStore, activeStore);
+    const idle = Array.from({length: 16}, () => create(4096));
+    const retired = idle[0];
+    const retiredVertex = retired.vertexViews[0].owner, retiredIndex = retired.sourceIndexView.owner.buffer;
+    const vb = retiredVertex.buffer, liveVB = active.vertexViews[0].owner.buffer;
+    // Each pass creates its own binding for the same vertex buffer.
+    const batchA = new local.WebGraphicsBatch(), batchB = new local.WebGraphicsBatch();
+    retired.element._index = 0;
+    const vaoA = batchA._buffer.add(retired.element).bufferState;
+    const vaoB = batchB._buffer.add(retired.element).bufferState;
+    active.element._index = 0;
+    const liveVAO = batchB._buffer.add(active.element).bufferState;
+    assert.notEqual(vaoA, vaoB);
+    pass.uploadBuffer();
+    batchA.destroy();
+    assert.equal(vaoA.destroyed, true);
+    active.vertexViews[0]._getData()[0] = 42;
+    active.vertexViews[0]._modify();
+    retired.vertexViews[0]._modify();
+    pool.recover(sibling);
+    pool.recover(neverUploaded);
+    for (const unit of idle) pool.recover(unit);
+    try {
+        nowMs = 60000;
+        manager.apply(null, nowMs);
+        assert.equal(stores.getStats({}).storeCount, 17, 'ordinary maintenance keeps every store');
+        assert.equal(vb.destroyed, false);
+        await releaseApi.releaseUnusedRenderResources();
+        assert.equal(stores.getStats({}).storeCount, 1);
+        assert.equal(retired.viStore, null, 'recycled draw unit released its backing store');
+        assert.equal(siblingIndices._getData(), null, 'a partially occupied store releases dormant CPU index arrays');
+        assert.equal(vb.destroyed && retiredIndex.destroyed && vaoB.destroyed, true);
+        assert.equal(batchB._buffer.bufferStates.has(vb), false, 'live pass drops its reference to the retired vertex buffer');
+        assert.equal(batchB._buffer.bindBuffer(liveVB), liveVAO, 'live vertex buffer keeps its original VAO');
+        assert.equal(liveVAO.destroyed, false);
+        assert.equal(retiredVertex.arrayBuffer, null);
+        assert.equal(local.Web2DGraphicsIndexBuffer._uploadScratch, null);
+        await releaseApi.releaseUnusedRenderResources();
+        pass.uploadBuffer();
+        assert.ok(liveVB.writes > 0);
+        assert.equal(active.viStore, activeStore);
+        assert.equal(active.vertexViews[0]._getData()[0], 42);
+        assertLiveIndices(17);
+        active.sourceIndexView._getData().fill(23);
+        active.sourceIndexView._modify();
+        pass.uploadBuffer();
+        assertLiveIndices(23);
+        pool.recover(active);
+        await releaseApi.releaseUnusedRenderResources();
+        assert.equal(liveVAO.destroyed, true);
+        assert.equal(stores.getStats({}).storeCount, 0);
+        const next = create(4096);
+        assert.ok(next.viStore && next.viStore !== activeStore, 'a fresh store serves the next draw');
+        next.vertexViews[0]._modify();
+        pass.uploadBuffer();
+        assert.equal(next.vertexViews[0].owner.buffer.writes, 1);
+        pool.recover(next);
+        await releaseApi.releaseUnusedRenderResources();
+    } finally {
+        nowMs = 0;
+        batchB.destroy();
     }
 });

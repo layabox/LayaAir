@@ -82,6 +82,7 @@ export class Laya {
 
     private static _inited = false;
     private static _initCallbacks: Array<() => void | Promise<void>> = [];
+    private static _pendingRenderResourceRelease: Promise<void> | null = null;
     private static _beforeInitCallbacks: Array<(stageConfig: IStageConfig) => void | Promise<void>> = [];
     private static _afterInitCallbacks: Array<() => void | Promise<void>> = [];
 
@@ -316,6 +317,27 @@ export class Laya {
             throw new Error(`failed to load ${name}`);
         return obj;
     }
+
+    /**
+     * @en Requests cleanup of idle rendering resources, including unused 2D Graphics buffers and
+     * WebGPU bind groups invalidated by destroyed textures. Call after unloading a scene.
+     * Calls during the same synchronous update or draw share one request.
+     * @zh 主动回收闲置渲染资源，包括空闲的 2D Graphics 缓冲和因贴图销毁而失效的 WebGPU 绑定组。可在卸载场景后调用。
+     * 同一次同步更新或绘制中多次调用会合并。Promise 在清理请求分发给渲染后端后完成。
+     * @returns Resolves once cleanup has been dispatched to the render backends.
+     */
+    static releaseUnusedRenderResources(): Promise<void> {
+        if (!Laya._pendingRenderResourceRelease) {
+            Laya._pendingRenderResourceRelease = Promise.resolve().then(() => {
+                Laya._pendingRenderResourceRelease = null;
+                const afterRelease: Array<() => void> = [];
+                LayaGL.onReleaseUnusedRenderResources.invoke((callback: () => void) => afterRelease.push(callback));
+                for (const callback of afterRelease)
+                    callback();
+            });
+        }
+        return Laya._pendingRenderResourceRelease;
+    }
 }
 
 var _erralert: number = 0;
@@ -343,3 +365,4 @@ export var addInitCallback = Laya.addInitCallback;
 export var addBeforeInitCallback = Laya.addBeforeInitCallback;
 export var addAfterInitCallback = Laya.addAfterInitCallback;
 export var importNative = Laya.importNative;
+export var releaseUnusedRenderResources = Laya.releaseUnusedRenderResources;

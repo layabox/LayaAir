@@ -4,6 +4,7 @@ import { IIndexBuffer } from "../../../DriverDesign/RenderDevice/IIndexBuffer";
 import { IRenderGeometryElement } from "../../../DriverDesign/RenderDevice/IRenderGeometryElement";
 import { IVertexBuffer } from "../../../DriverDesign/RenderDevice/IVertexBuffer";
 import { Web2DGraphicsBufferDataView, Web2DGraphic2DVertexDataView, Web2DGraphic2DIndexDataView } from "./Web2DGraphic2DBufferDataView";
+import { WebRender2DPass } from "./WebRender2DPass";
 
 export abstract class Web2DGraphicWholeBuffer {
     buffer: IIndexBuffer | IVertexBuffer;
@@ -80,6 +81,8 @@ export abstract class Web2DGraphicWholeBuffer {
     }
 
     destroy() {
+        if (this._inPass)
+            WebRender2DPass.buffers.remove(this);
         let view = this._first;
         while (view) {
             let next = view._next;
@@ -92,6 +95,8 @@ export abstract class Web2DGraphicWholeBuffer {
         this._last = null;
         this._dataView = null;
         this.arrayBuffer = null;
+        this.buffer = null;
+        this._inPass = false;
     }
 }
 
@@ -137,6 +142,10 @@ export class Web2DGraphicsVertexBuffer extends Web2DGraphicWholeBuffer {
 
 export class Web2DGraphicsIndexBuffer extends Web2DGraphicWholeBuffer {
     private static _uploadScratch: Uint16Array | Uint32Array;
+
+    static releaseUploadScratch(): void {
+        Web2DGraphicsIndexBuffer._uploadScratch = null;
+    }
 
     declare buffer: IIndexBuffer;
     

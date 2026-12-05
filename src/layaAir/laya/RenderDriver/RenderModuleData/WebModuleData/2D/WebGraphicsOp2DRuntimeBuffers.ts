@@ -21,6 +21,8 @@ import { DrawType } from "../../../../RenderEngine/RenderEnum/DrawType";
 import type { WebRenderStruct2D } from "./WebRenderStruct2D";
 import type { SubShader } from "../../../../RenderEngine/RenderShader/SubShader";
 import type { WebGraphicsOp2D } from "./WebGraphicsOp2D";
+import { WebRender2DPass } from "./WebRender2DPass";
+import { WebGraphicsBatch } from "./WebGraphicsBatch";
 
 /** @internal */
 export interface WebGraphicsBatchEntry {
@@ -227,6 +229,21 @@ export class WebGraphicsRenderUnitPool {
         units.push(unit);
         WebGraphicsRenderUnitPool._count++;
     }
+
+    static clear(): void {
+        for (const indexBuckets of this._buckets.values()) {
+            for (const units of indexBuckets.values()) {
+                for (const unit of units) {
+                    // Never-uploaded index views have no offset. Repack from zero after removing one.
+                    if (!Number.isFinite(unit.sourceIndexView.start))
+                        unit.sourceIndexView.start = 0;
+                    unit.destroy();
+                }
+            }
+        }
+        this._buckets.clear();
+        this._count = 0;
+    }
 }
 
 /** @internal */
@@ -250,6 +267,10 @@ export class WebGraphicsOpVIStore {
 
     get vertexBuffer(): IVertexBuffer {
         return this._vertexBuffer;
+    }
+
+    get unused(): boolean {
+        return this._indexBufferLength === 0;
     }
 
     get vertexReservedBytes(): number {
@@ -346,14 +367,18 @@ export class WebGraphicsOpVIStore {
         pool.push(indexView);
     }
 
+    releaseUnusedIndexViews(): void {
+        for (const views of this._indexViewPool.values()) {
+            for (const view of views)
+                view.destroy();
+        }
+        this._indexViewPool.clear();
+    }
+
     destroy(): void {
         this._vertexViews.length = 0;
         this._vertexFreeBlocks.length = 0;
-        this._indexViewPool.forEach(pool => {
-            for (let i = 0, n = pool.length; i < n; i++)
-                pool[i].destroy();
-        });
-        this._indexViewPool.clear();
+        this.releaseUnusedIndexViews();
         this._bufferState && this._bufferState.destroy();
         this._vertexBuffer && this._vertexBuffer.destroy();
         this._indexBuffer && this._indexBuffer.destroy();
@@ -426,6 +451,26 @@ export class WebGraphicsOpVIStorePool {
     static prefer(store: WebGraphicsOpVIStore): void {
         if (store)
             WebGraphicsOpVIStorePool._preferredStore = store;
+    }
+
+    static releaseUnusedBuffers(): void {
+        // Dormant render units still own ranges in their store until destroyed.
+        WebGraphicsRenderUnitPool.clear();
+        let kept = 0;
+        for (const store of this._stores) {
+            if (store.unused) {
+                if (this._preferredStore === store)
+                    this._preferredStore = null;
+                WebGraphicsBatch.releaseVertexBufferStates(store.vertexBuffer);
+                store.destroy();
+            } else {
+                store.releaseUnusedIndexViews();
+                this._stores[kept++] = store;
+            }
+        }
+        this._stores.length = kept;
+        WebRender2DPass.buffers.clean();
+        Web2DGraphicsIndexBuffer.releaseUploadScratch();
     }
 
     static getStats(out: WebGraphicsVIStoreStats): WebGraphicsVIStoreStats {

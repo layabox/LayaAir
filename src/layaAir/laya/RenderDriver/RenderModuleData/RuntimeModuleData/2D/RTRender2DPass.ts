@@ -222,6 +222,10 @@ export class RTRender2DPassManager implements IRender2DPassManager {
       this._nativeObj.apply(context._nativeObj, renderTime);
    }
 
+   static releaseUnusedRenderResources(): void {
+      (window as any).conchRTRender2DPassManager.releaseUnusedRenderResources?.();
+   }
+
    clear(): void {
       this._nativeObj.clear();
    }

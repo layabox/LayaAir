@@ -59,6 +59,7 @@ export class LayaXRenderEngine implements IRenderEngine {
         Config.matUseUBO = Config.matUseUBO && this.getCapable(RenderCapable.UnifromBufferObject);
         this._nativeObj.enableUniformBufferObject = Config._uniformBlock;
         this._nativeObj.matUseUBO = Config.matUseUBO;
+        LayaGL.onReleaseUnusedRenderResources.add(LayaXRenderEngine._releaseUnusedBindGroups);
     }
 
     resizeOffScreen(width: number, height: number): void {
@@ -116,6 +117,16 @@ export class LayaXRenderEngine implements IRenderEngine {
 
     getTextureContext(): ITextureContext {
         return this._textureContext;
+    }
+
+    private static _releaseUnusedBindGroups(afterRelease: (callback: () => void) => void): void {
+        const engine = LayaGL.renderEngine;
+        if (engine instanceof LayaXRenderEngine) {
+            afterRelease(() => {
+                if (engine._nativeObj.releaseUnusedRenderResources?.() === false)
+                    throw new Error("LayaX could not queue the render resource release");
+            });
+        }
     }
 
     startFrame(): void {

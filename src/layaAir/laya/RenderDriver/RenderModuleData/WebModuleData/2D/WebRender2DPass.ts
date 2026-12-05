@@ -20,11 +20,13 @@ import { LayaEnv } from "../../../../../LayaEnv";
 import { BaseRender2DType } from "../../../../display/SpriteConst";
 import { NodeFlags } from "../../../../Const";
 import { WebGraphicsBatch } from "./WebGraphicsBatch";
+import { WebGraphicsOpVIStorePool } from "./WebGraphicsOp2DRuntimeBuffers";
 import { Vector4 } from "../../../../maths/Vector4";
 import { Rectangle } from "../../../../maths/Rectangle";
 import { WebStencilClip2D } from "./WebStencilClip2D";
 
 BatchManager.registerProvider(BaseRender2DType.graphics, WebGraphicsBatch);
+LayaGL.onReleaseUnusedRenderResources.add(() => WebGraphicsOpVIStorePool.releaseUnusedBuffers());
 
 class SortedStructs {
    readonly lists: Map<number, FastSinglelist<WebRenderStruct2D>> = new Map();

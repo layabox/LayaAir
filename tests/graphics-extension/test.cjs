@@ -424,13 +424,21 @@ assert.equal(Object.keys(nativeData._textureData).length, 0);
 assert.equal(dataDisposals, 1);
 console.log('Native ShaderData: texture replacement and destruction balance JS texture references');
 
-const gpuEngine = {_instance: {gpuBufferMgr: {bufferResourceChangeEpoch: 0}}};
+const gpuEngine = {_instance: {gpuBufferMgr: {bufferResourceChangeEpoch: 0},
+    getDevice: () => ({createBindGroup: descriptor => descriptor})}};
+const fallbackTexture = {resource: {}, resourceVersion: 0, globalId: 90,
+    getTextureView: () => 'white-view', sampler: {globalId: 2, source: 'white-sampler'}};
+const textureScratch = [];
 const {WebGPUBindGroup, WebGPUBindGroupCache} = classes('RenderDriver/WebGPUDriver/RenderDevice/WebGPUBindGroupCache',
-    ['WebGPUBindGroup', 'WebGPUBindGroupCache'], {WebGPURenderEngine: gpuEngine});
+    ['WebGPUBindGroup', 'BindGroupMap', 'WebGPUBindGroupCache'], {WebGPURenderEngine: gpuEngine, getDefaultTexture: () => fallbackTexture,
+        _scratchTex: textureScratch, _scratchVer: [], _scratchN: 0,
+        _scratchBufferVersion: [], _scratchBufferVersionValue: [], _scratchBufferN: 0});
 const bindCache = new WebGPUBindGroupCache();
 gpuEngine._instance.bindGroupCache = bindCache;
 const liveToken = {value: 0}, staleToken = {value: 0};
 const liveGroup = new WebGPUBindGroup({}), staleGroup = new WebGPUBindGroup({});
+liveGroup.gpuRS = {};
+staleGroup.gpuRS = {};
 liveGroup.bufferRefs.push({token: liveToken, ver: 0});
 staleGroup.bufferRefs.push({token: staleToken, ver: 0});
 bindCache.bindGroupCache.set('live', liveGroup);
@@ -456,10 +464,10 @@ assert.equal(bindCache.bindGroupCache.size, 1, 'Destruction defers cache scannin
 WebGPUShaderData.endFrame();
 assert.equal(bindCache.bindGroupCache.size, 0, 'Frame-end cleanup evicts freed buffer bindings');
 let validations = 0;
-const borrowedGroup = {isValid() { validations++; return true; }};
+const borrowedGroup = {texRefs: [], isValid() { validations++; return true; }, invalidate() {}};
 bindCache.bindGroupCache.set('borrowed-live', borrowedGroup);
 for (let i = 0; i < 1000; i++) {
-    bindCache.bindGroupCache.set('dead-' + i, {isValid() { validations++; return false; }});
+    bindCache.bindGroupCache.set('dead-' + i, {isValid() { validations++; return false; }, invalidate() {}});
     bindCache.requestInvalidGroupsCleanup();
 }
 assert.equal(validations, 0, 'A batch of destruction requests does not scan per ShaderData');
@@ -470,6 +478,7 @@ WebGPUShaderData.endFrame();
 assert.equal(validations, 1001, 'Idle frames do not scan bindings');
 const staleTexture = {resourceVersion: 2};
 const textureGroup = new WebGPUBindGroup({});
+textureGroup.gpuRS = {};
 textureGroup.texRefs.push({tex: staleTexture, ver: 1});
 bindCache.bindGroupCache.set('stale-texture', textureGroup);
 bindCache.requestInvalidGroupsCleanup();
@@ -480,6 +489,62 @@ bindCache.clearCache();
 const afterClear = validations;
 WebGPUShaderData.endFrame();
 assert.equal(validations, afterClear, 'Full cache clearing also cancels pending cleanup');
+const {WebGPUInternalTex} = classes('RenderDriver/WebGPUDriver/RenderDevice/WebGPUInternalTex',
+    ['WebGPUInternalTex'], {LayaGL: {statAgent: {recordCountData() {}, recordMemoryData() {}}}, StatElement: {}});
+const boundTexture = Object.create(WebGPUInternalTex.prototype);
+let destroyedTextures = 0, dirtyTextureBindings = 0;
+boundTexture._resource = {destroy() { destroyedTextures++; }};
+boundTexture.shaderDatas = new Map([[{bindGroupUpdateTex() { dirtyTextureBindings++; }}, 7]]);
+boundTexture.resourceVersion = 0;
+boundTexture.globalId = 42;
+boundTexture._webgpuSampler = {globalId: 3, source: 'material-sampler'};
+boundTexture.getTextureView = function() { return this.samplerView ??= {}; };
+boundTexture.attachmentView = {};
+const groupLayout = {layout: {}, id: 8, entries: [{binding: 0, texture: {viewDimension: '2d'}},
+    {binding: 1, sampler: {}}], properties: [7, 7], values: ['material', 'material']};
+bindCache.getLayoutInfo = () => groupLayout;
+bindCache.layoutCache.set('material', groupLayout);
+function getTextureGroup(tex) { return bindCache.getBindGroup(['material'], {_data: {7: tex}}, null, [], 1); }
+const activeGroup = getTextureGroup(fallbackTexture);
+const replacedGroup = getTextureGroup(boundTexture);
+boundTexture.resource = {destroy() { destroyedTextures++; }};
+const elementGroup = getTextureGroup(boundTexture);
+assert.notEqual(elementGroup, replacedGroup);
+assert.equal(replacedGroup.gpuRS, null, 'Replacing an invalid cache key must detach the previous element-held wrapper');
+assert.equal(replacedGroup.texRefs.length, 0);
+boundTexture.dispose();
+assert.equal(destroyedTextures, 1);
+assert.equal(boundTexture.samplerView, null);
+assert.equal(boundTexture.attachmentView, null);
+assert.equal(textureScratch[0], boundTexture);
+assert.equal(dirtyTextureBindings, 2, 'Resource replacement and disposal notify texture consumers');
+assert.equal(bindCache._invalidGroupsPending, false);
+bindCache.releaseUnusedGroups();
+assert.equal(textureScratch.length, 0);
+assert.equal(elementGroup.gpuRS, null, 'Explicit cleanup detaches bindings after texture disposal alone');
+assert.equal(elementGroup.texRefs.length, 0);
+assert.equal(elementGroup.isBufferValid(), false, 'Draw path must rebuild a detached wrapper');
+assert.equal(bindCache.bindGroupCache.size, 1);
+assert.equal(bindCache.layoutCache.get('material'), groupLayout);
+assert.equal(getTextureGroup(fallbackTexture), activeGroup);
+const fallbackGroup = getTextureGroup(boundTexture);
+assert.equal(fallbackGroup.texRefs[0].tex, boundTexture, 'A fallback binding records the original texture wrapper');
+assert.equal(fallbackGroup.gpuRS.entries[0].resource, 'white-view');
+assert.equal(fallbackGroup.gpuRS.entries[1].resource, boundTexture.sampler.source);
+bindCache.releaseUnusedGroups();
+bindCache.releaseUnusedGroups();
+assert.equal(fallbackGroup.gpuRS, null, 'Manual cleanup releases fallback bindings retaining a disposed wrapper');
+assert.equal(getTextureGroup(fallbackTexture), activeGroup, 'Bindings that reference only live resources survive');
+assert.equal(getTextureGroup(boundTexture).gpuRS.entries[0].resource, 'white-view');
+boundTexture.resource = {destroy() {}};
+assert.equal(getTextureGroup(boundTexture).texRefs[0].tex, boundTexture);
+const emptyGroup = new WebGPUBindGroup({});
+emptyGroup.gpuRS = {};
+WebGPUBindGroupCache.emptyBindGroup = emptyGroup;
+bindCache.bindGroupCache.set('empty', emptyGroup);
+bindCache.clearCache();
+assert.equal(activeGroup.isBufferValid(), false, 'Full cache clear detaches element-held bindings before dropping tracking');
+assert.equal(emptyGroup.isBufferValid(), true, 'The shared, resource-less default group remains drawable');
 const borrowedView = new Float32Array([12, 34]);
 const ownView = new Float32Array([56, 78]);
 let borrowedDetach = 0, ownedDisposals = 0;
