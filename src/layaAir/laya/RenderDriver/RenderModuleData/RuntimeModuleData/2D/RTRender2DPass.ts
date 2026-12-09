@@ -7,6 +7,18 @@ import { GLESInternalRT } from "../../../OpenGLESDriver/RenderDevice/GLESInterna
 import { GLESShaderData } from "../../../OpenGLESDriver/RenderDevice/GLESShaderData";
 import { GLESRenderContext2D } from "../../../OpenGLESDriver/2DRenderPass/GLESRenderContext2D";
 import { Matrix } from "../../../../maths/Matrix";
+import { Config } from "../../../../../Config";
+
+// Each new JSVM must publish its default, even when it starts with false.
+let pixelSnapDefault: boolean | undefined;
+
+function syncPixelSnapDefault(): void {
+   const enabled = Config.pixelSnap;
+   if (pixelSnapDefault !== enabled) {
+      (window as any).conchRTRender2DPassManager?.setDefaultPixelSnap?.(enabled);
+      pixelSnapDefault = enabled;
+   }
+}
 
 export class RTRender2DPass implements IRender2DPass {
    _nativeObj: any;
@@ -157,6 +169,7 @@ export class RTRender2DPass implements IRender2DPass {
     * @param context 
     */
    fowardRender(context: GLESRenderContext2D, renderTime: number) {
+      syncPixelSnapDefault();
       let rt = this.renderTexture;
       if (rt) {
          context.invertY = rt._invertY;
@@ -219,6 +232,7 @@ export class RTRender2DPassManager implements IRender2DPassManager {
    }
 
    apply(context: GLESRenderContext2D, renderTime: number): void {
+      syncPixelSnapDefault();
       this._nativeObj.apply(context._nativeObj, renderTime);
    }
 

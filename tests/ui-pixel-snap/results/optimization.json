@@ -1,0 +1,228 @@
+{
+  "scope": "1100 UI draw nodes (1000 images + 100 texts), five-level containers; CPU data-handle submission only, not full-frame FPS. Each submission batch refreshes pass state. Seven samples per case, median in ms. Mode-change case performs 20 changes with handle updates. Serial fresh Chrome processes.",
+  "backends": {
+    "webgl": {
+      "before": {
+        "passed": true,
+        "backend": "webgl",
+        "platform": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "cases": [
+          {
+            "camera": false,
+            "nodes": 1100,
+            "submissions": 110000,
+            "medianMs": 8.100000023841858,
+            "samplesMs": [
+              8.700000047683716,
+              8.100000023841858,
+              8,
+              8.199999928474426,
+              8.100000023841858,
+              7.700000047683716,
+              8
+            ]
+          },
+          {
+            "camera": true,
+            "nodes": 1100,
+            "submissions": 110000,
+            "medianMs": 8.299999952316284,
+            "samplesMs": [
+              8.299999952316284,
+              8.200000047683716,
+              8.399999976158142,
+              8.299999952316284,
+              8.299999952316284,
+              8.5,
+              8.300000071525574
+            ]
+          }
+        ],
+        "modeChanges": {
+          "count": 20,
+          "nodes": 1100,
+          "medianMs": 2.700000047683716,
+          "samplesMs": [
+            4.099999904632568,
+            3.3000000715255737,
+            2.399999976158142,
+            2.5,
+            2.700000047683716,
+            2.899999976158142,
+            2.1999999284744263
+          ]
+        },
+        "errors": []
+      },
+      "after": {
+        "passed": true,
+        "backend": "webgl",
+        "platform": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "cases": [
+          {
+            "camera": false,
+            "nodes": 1100,
+            "submissions": 110000,
+            "medianMs": 8.100000023841858,
+            "samplesMs": [
+              8.600000023841858,
+              8.199999928474426,
+              7.900000095367432,
+              7.699999928474426,
+              8.100000023841858,
+              8.100000023841858,
+              8
+            ]
+          },
+          {
+            "camera": true,
+            "nodes": 1100,
+            "submissions": 110000,
+            "medianMs": 8,
+            "samplesMs": [
+              8.200000047683716,
+              8,
+              8,
+              8,
+              7.699999928474426,
+              8.100000023841858,
+              8.200000047683716
+            ]
+          }
+        ],
+        "modeChanges": {
+          "count": 20,
+          "nodes": 1100,
+          "medianMs": 2.600000023841858,
+          "samplesMs": [
+            4,
+            3.5,
+            2.5999999046325684,
+            2.4000000953674316,
+            2.399999976158142,
+            2.799999952316284,
+            2.600000023841858
+          ]
+        },
+        "errors": []
+      }
+    },
+    "webgpu": {
+      "before": {
+        "passed": true,
+        "backend": "webgpu",
+        "platform": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "cases": [
+          {
+            "camera": false,
+            "nodes": 1100,
+            "submissions": 110000,
+            "medianMs": 9.399999976158142,
+            "samplesMs": [
+              10.700000047683716,
+              9.700000047683716,
+              9.899999976158142,
+              9.199999928474426,
+              8.900000095367432,
+              9.399999976158142,
+              8.699999928474426
+            ]
+          },
+          {
+            "camera": true,
+            "nodes": 1100,
+            "submissions": 110000,
+            "medianMs": 9.300000071525574,
+            "samplesMs": [
+              9.5,
+              9.5,
+              9.299999952316284,
+              9.300000071525574,
+              9.600000023841858,
+              9.299999952316284,
+              9.100000023841858
+            ]
+          }
+        ],
+        "modeChanges": {
+          "count": 20,
+          "nodes": 1100,
+          "medianMs": 2.600000023841858,
+          "samplesMs": [
+            3.899999976158142,
+            3.399999976158142,
+            2.600000023841858,
+            2.600000023841858,
+            2.6999999284744263,
+            2.5,
+            2.600000023841858
+          ]
+        },
+        "errors": []
+      },
+      "after": {
+        "passed": true,
+        "backend": "webgpu",
+        "platform": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+        "cases": [
+          {
+            "camera": false,
+            "nodes": 1100,
+            "submissions": 110000,
+            "medianMs": 8.600000023841858,
+            "samplesMs": [
+              9.599999904632568,
+              9.300000071525574,
+              8.799999952316284,
+              8.399999976158142,
+              8.600000023841858,
+              8.600000023841858,
+              8.5
+            ]
+          },
+          {
+            "camera": true,
+            "nodes": 1100,
+            "submissions": 110000,
+            "medianMs": 8.399999976158142,
+            "samplesMs": [
+              8.399999976158142,
+              8.299999952316284,
+              8.300000071525574,
+              8.299999952316284,
+              8.399999976158142,
+              8.5,
+              8.600000023841858
+            ]
+          }
+        ],
+        "modeChanges": {
+          "count": 20,
+          "nodes": 1100,
+          "medianMs": 2.799999952316284,
+          "samplesMs": [
+            3.799999952316284,
+            3.200000047683716,
+            2.600000023841858,
+            2.799999952316284,
+            2.8000000715255737,
+            2.799999952316284,
+            2.5
+          ]
+        },
+        "errors": []
+      }
+    }
+  },
+  "beforeBundleSHA256": {
+    "laya.core.js": "996f5d24dbbb565775ff1cc958a800a8a9f8ba027018dbf2d1407868b0160e16",
+    "laya.webgl_2D.js": "c2c7573252980a87e07a2fc55379168b07497dbc8167e544dc51ad252cbf9fef",
+    "laya.webgpu_2D.js": "071fe5c3522422454a58a23aa64f036709af94553352aefdb26c0a0842432db0"
+  },
+  "afterBundleSHA256": {
+    "laya.core.js": "c332382c0c50aa3be3c3b399019fa6f67b01c7f633b9e8c394675c4b8fb1a8df",
+    "laya.webgl_2D.js": "b6539031c998085d67364f1ae2e1ba6a7ebf5876053840908464d5a7b09e65c0",
+    "laya.webgpu_2D.js": "124d3f8a5396387b244793d144e8e78d5470271cc4f422962b68a409211807d3"
+  },
+  "status": "Historical evaluation of the removed pass-level matrix cache; not a measurement of the current implementation."
+}

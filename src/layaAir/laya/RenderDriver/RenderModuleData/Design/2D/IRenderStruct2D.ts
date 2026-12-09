@@ -1,4 +1,5 @@
 import { Sprite } from "../../../../display/Sprite";
+import type { PixelSnapMode } from "../../../../display/SpriteConst";
 import { Matrix } from "../../../../maths/Matrix";
 import { Rectangle } from "../../../../maths/Rectangle";
 import { Vector4 } from "../../../../maths/Vector4";
@@ -31,6 +32,9 @@ export interface IRenderStruct2D {
    manualRender: boolean;
 
    owner: Sprite;
+
+   /** @internal Mirror the inherited mode for backends that submit outside JS. */
+   setPixelSnapMode?(mode: PixelSnapMode): void;
 
    //-----2d 渲染组织流程数据-----
    zIndex: number;

@@ -206,6 +206,35 @@ export class WebGraphicsOp2DRuntime {
 			op.clearDirty();
 	}
 
+	/** @internal First textured point in owner-local space, shared by every glyph and grid cell. */
+	getPixelSnapAnchor(out: Matrix): void {
+		out.tx = out.ty = 0;
+		for (let i = 0, n = this._ops.length; i < n; i++) {
+			const op = this._ops[i];
+			if (!op._texture || op.recordCount <= 0)
+				continue;
+			const f = op._float32, ints = op._int32, offset = GraphicsOpInfoField.WordCount;
+			let point: Float32Array;
+			if (op.opProfile === GraphicsOpProfile.GenericMesh) {
+				if (ints[offset + GraphicsMeshPayloadWordOffset.IndexCount] < 3)
+					continue;
+				// Use the first vertex in buffer order from the first drawn triangle.
+				const start = offset + ints[offset + GraphicsMeshPayloadWordOffset.IndexDataOffset];
+				const index = Math.min(ints[start], ints[start + 1], ints[start + 2]);
+				if (index < 0 || index >= ints[offset + GraphicsMeshPayloadWordOffset.VertexCount])
+					continue;
+				const v = offset + ints[offset + GraphicsMeshPayloadWordOffset.VertexDataOffset] + index * 2;
+				point = this._transformMeshPayloadPoint(f[offset + GraphicsMeshPayloadWordOffset.X] + f[v],
+					f[offset + GraphicsMeshPayloadWordOffset.Y] + f[v + 1], f, ints, offset, null);
+			} else {
+				point = this._transformPayloadPoint(f[offset + GraphicsQuadPayloadWordOffset.X],
+					f[offset + GraphicsQuadPayloadWordOffset.Y], f, ints, offset, null);
+			}
+			out.tx = point[0]; out.ty = point[1];
+			return;
+		}
+	}
+
 	updateTransform(mat: Matrix, globalAlpha: number, writeAlpha: boolean = true): void {
 		if (mat)
 			this.updateTransformValues(mat.a, mat.b, mat.c, mat.d, mat.tx, mat.ty, globalAlpha, writeAlpha);

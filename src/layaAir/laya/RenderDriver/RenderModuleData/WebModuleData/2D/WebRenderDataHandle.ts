@@ -1,3 +1,5 @@
+import type { IPrimitiveRenderElement2D } from "../../../DriverDesign/2DRenderPass/IRenderElement2D";
+import { WebPixelSnap } from "./WebPixelSnap";
 import { Color } from "../../../../maths/Color";
 import { Matrix } from "../../../../maths/Matrix";
 import { Vector3 } from "../../../../maths/Vector3";
@@ -31,6 +33,33 @@ export abstract class WebRender2DDataHandle implements IRender2DDataHandle {
     protected _nMatrix_0 = new Vector3();
     protected _nMatrix_1 = new Vector3();
     protected _matUploadFrame: number = -1;
+    /** @internal */
+    protected _pixelSnap: WebPixelSnap = null;
+
+    protected _getPixelSnapMatrix(context: IRenderContext2D, source: Matrix): Matrix {
+        const enabled = !!this._owner.owner?._resolvedPixelSnap;
+        let snap = this._pixelSnap;
+        if (!enabled && !snap?.hasOffset) {
+            // An earlier submission may have cleared the last offset. No update is due now.
+            if (snap?.changed)
+                snap.changed = false;
+            return source;
+        }
+        if (!snap)
+            this._pixelSnap = snap = new WebPixelSnap();
+        // Anchor lookup only uses tx/ty; update() then overwrites this same result matrix.
+        const anchor = snap.matrix;
+        anchor.tx = anchor.ty = 0;
+        if (enabled)
+            this._getPixelSnapAnchor(anchor);
+        return snap.update(this._owner, context, source, anchor.tx, anchor.ty, enabled);
+    }
+
+    protected _getPixelSnapAnchor(out: Matrix): void {
+        // Cached/filter composites use their displayed texture's top-left, before the node matrix.
+        const size = (this._owner.renderElements?.[0] as IPrimitiveRenderElement2D)?.primitiveShaderData?.getVector(ShaderDefines2D.UNIFORM_VERTEX_SIZE);
+        if (size) { out.tx = size.x; out.ty = size.y; }
+    }
     constructor() {
     }
     private _needUseMatrix: boolean = true;
@@ -101,20 +130,18 @@ export class WebSubStructRenderDataHandle extends WebRender2DDataHandle implemen
 		if (!data || !this.needUseMatrix)
 			return;
 		let matrixVersion = this._owner.getRenderMatrixVersion();
-		if (matrixVersion >= 0 && this._matUploadFrame === matrixVersion)
-			return;
-		this._matUploadFrame = matrixVersion;
 		let mat = this._owner.renderMatrix;
 		if (this._logicMatrix) {
 			let temp = Matrix.TEMP;
 			Matrix.mul(this._logicMatrix, mat.copyTo(temp), temp);
-			this._nMatrix_0.setValue(temp.a, temp.c, temp.tx);
-			this._nMatrix_1.setValue(temp.b, temp.d, temp.ty);
+			mat = temp;
 		}
-		else {
-			this._nMatrix_0.setValue(mat.a, mat.c, mat.tx);
-			this._nMatrix_1.setValue(mat.b, mat.d, mat.ty);
-		}
+		mat = this._getPixelSnapMatrix(context, mat);
+		if (matrixVersion >= 0 && this._matUploadFrame === matrixVersion && !this._pixelSnap?.changed)
+			return;
+		this._matUploadFrame = matrixVersion;
+		this._nMatrix_0.setValue(mat.a, mat.c, mat.tx);
+		this._nMatrix_1.setValue(mat.b, mat.d, mat.ty);
 		data.setVector3(ShaderDefines2D.UNIFORM_NMATRIX_0, this._nMatrix_0);
 		data.setVector3(ShaderDefines2D.UNIFORM_NMATRIX_1, this._nMatrix_1);
 	}
@@ -188,6 +215,7 @@ export class WebGraphicsSingleQuadDataHandle extends WebRender2DDataHandle imple
             return false;
         this._singleQuadActive = true;
         this.needUseMatrix = false;
+        this._pixelSnap?.resetOffset();
         this._modifiedFrame = this._owner.getRenderMatrixVersion();
         this._globalAlpha = this._owner.globalAlpha;
         this._globalAlphaValid = true;
@@ -201,6 +229,10 @@ export class WebGraphicsSingleQuadDataHandle extends WebRender2DDataHandle imple
         this._singleQuadActive = false;
     }
 
+    protected _getPixelSnapAnchor(out: Matrix): void {
+        this._singleQuadData.getPixelSnapAnchor(out);
+    }
+
     inheriteRenderData(context: IRenderContext2D): void {
         let matrixVersion = this._owner.getRenderMatrixVersion();
         let globalAlpha = this._owner.globalAlpha;
@@ -208,18 +240,21 @@ export class WebGraphicsSingleQuadDataHandle extends WebRender2DDataHandle imple
         if (this._singleQuadActive && this._handledSingleQuadVersion !== singleQuadVersion) {
             let inputFlags = this._graphicsHandleUpdateInt32[GraphicsHandleUpdateField.DirtyFlags];
             if (inputFlags === GraphicsHandleDirtyFlag.None
-                || (inputFlags & (GraphicsHandleDirtyFlag.OwnerSize | GraphicsHandleDirtyFlag.OpPayload)) !== 0)
+                || (inputFlags & (GraphicsHandleDirtyFlag.OwnerSize | GraphicsHandleDirtyFlag.OpPayload)) !== 0) {
                 this._singleQuadData.refreshInputGeometry();
+                this._pixelSnap?.resetOffset();
+                this._modifiedFrame = matrixVersion;
+                this._globalAlpha = globalAlpha;
+                this._globalAlphaValid = true;
+            }
             this._handledSingleQuadVersion = singleQuadVersion;
             this._graphicsHandleUpdateInt32[GraphicsHandleUpdateField.DirtyFlags] &= ~SINGLE_QUAD_DIRTY_MASK;
-            this._modifiedFrame = matrixVersion;
-            this._globalAlpha = globalAlpha;
-            this._globalAlphaValid = true;
         }
         let alphaChanged = !this._globalAlphaValid || this._globalAlpha != globalAlpha;
-        if (this._modifiedFrame !== matrixVersion) {
+        const renderMatrix = this._getPixelSnapMatrix(context, this._owner.renderMatrix);
+        if (matrixVersion < 0 || this._modifiedFrame !== matrixVersion || this._pixelSnap?.changed) {
             if (this._singleQuadActive)
-                this._singleQuadData.updateTransform(this._owner.renderMatrix, globalAlpha, alphaChanged);
+                this._singleQuadData.updateTransform(renderMatrix, globalAlpha, alphaChanged);
             this._globalAlpha = globalAlpha;
             this._globalAlphaValid = true;
             this._modifiedFrame = matrixVersion;
@@ -323,6 +358,9 @@ export class WebGraphicsCommandStreamDataHandle extends WebRender2DDataHandle im
 		}
 		this._opRuntime.syncGraphicsOps(ops as ReadonlyArray<WebGraphicsOp2D>);
 		this._globalAlphaValid = false;
+		// Dirty ops may have replaced only part of a stream's previously aligned geometry.
+		if (this._pixelSnap?.hasOffset)
+			this._modifiedFrame = -1;
 		this._setGraphicsOpsActive(true);
 	}
 
@@ -335,13 +373,18 @@ export class WebGraphicsCommandStreamDataHandle extends WebRender2DDataHandle im
 		return this._opRuntime.getGraphicsBatchEntry(index);
 	}
 
+	protected _getPixelSnapAnchor(out: Matrix): void {
+		this._opRuntime.getPixelSnapAnchor(out);
+	}
+
 	inheriteRenderData(context: IRenderContext2D): void {
 		let matrixVersion = this._owner.getRenderMatrixVersion();
 		let globalAlpha = this._owner.globalAlpha;
 		let alphaChanged = !this._globalAlphaValid || this._globalAlpha != globalAlpha;
-		if (this._modifiedFrame !== matrixVersion) {
+		const renderMatrix = this._getPixelSnapMatrix(context, this._owner.renderMatrix);
+		if (matrixVersion < 0 || this._modifiedFrame !== matrixVersion || this._pixelSnap?.changed) {
 			if (this._graphicsOpsActive)
-				this._opRuntime.updateTransform(this._owner.renderMatrix, globalAlpha, alphaChanged);
+				this._opRuntime.updateTransform(renderMatrix, globalAlpha, alphaChanged);
 			this._globalAlpha = globalAlpha;
 			this._globalAlphaValid = true;
 			this._modifiedFrame = matrixVersion;

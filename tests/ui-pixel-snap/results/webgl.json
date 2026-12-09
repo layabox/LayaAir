@@ -1,0 +1,577 @@
+{
+  "passed": true,
+  "backend": "webgl",
+  "platform": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "checks": [
+    {
+      "name": "defaults: project off and UI2 internal Text inherits",
+      "passed": true
+    },
+    {
+      "name": "disabled: fractional image positions are retained",
+      "passed": true,
+      "detail": [
+        16.75,
+        12.75
+      ]
+    },
+    {
+      "name": "scale 1: UI2 image anchor aligns",
+      "passed": true,
+      "detail": [
+        17,
+        13
+      ]
+    },
+    {
+      "name": "scale 1: UI2 text anchor aligns",
+      "passed": true,
+      "detail": [
+        19,
+        33
+      ]
+    },
+    {
+      "name": "scale 1: nine-grid anchor aligns",
+      "passed": true,
+      "detail": [
+        17,
+        61
+      ]
+    },
+    {
+      "name": "scale 1: image extent preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 1: whole-text spacing preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 1: nine-grid seams preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 1.25: UI2 image anchor aligns",
+      "passed": true,
+      "detail": [
+        16.799999237060547,
+        12.800000190734863
+      ]
+    },
+    {
+      "name": "scale 1.25: UI2 text anchor aligns",
+      "passed": true,
+      "detail": [
+        18.399999618530273,
+        32.79999923706055
+      ]
+    },
+    {
+      "name": "scale 1.25: nine-grid anchor aligns",
+      "passed": true,
+      "detail": [
+        16.799999237060547,
+        60.79999923706055
+      ]
+    },
+    {
+      "name": "scale 1.25: image extent preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 1.25: whole-text spacing preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 1.25: nine-grid seams preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 1.5: UI2 image anchor aligns",
+      "passed": true,
+      "detail": [
+        16.66666603088379,
+        12.666666984558105
+      ]
+    },
+    {
+      "name": "scale 1.5: UI2 text anchor aligns",
+      "passed": true,
+      "detail": [
+        18.66666603088379,
+        32.66666793823242
+      ]
+    },
+    {
+      "name": "scale 1.5: nine-grid anchor aligns",
+      "passed": true,
+      "detail": [
+        16.66666603088379,
+        60.66666793823242
+      ]
+    },
+    {
+      "name": "scale 1.5: image extent preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 1.5: whole-text spacing preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 1.5: nine-grid seams preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 2: UI2 image anchor aligns",
+      "passed": true,
+      "detail": [
+        17,
+        13
+      ]
+    },
+    {
+      "name": "scale 2: UI2 text anchor aligns",
+      "passed": true,
+      "detail": [
+        19,
+        33
+      ]
+    },
+    {
+      "name": "scale 2: nine-grid anchor aligns",
+      "passed": true,
+      "detail": [
+        17,
+        61
+      ]
+    },
+    {
+      "name": "scale 2: image extent preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 2: whole-text spacing preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 2: nine-grid seams preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 3: UI2 image anchor aligns",
+      "passed": true,
+      "detail": [
+        16.66666603088379,
+        12.666666984558105
+      ]
+    },
+    {
+      "name": "scale 3: UI2 text anchor aligns",
+      "passed": true,
+      "detail": [
+        18.66666603088379,
+        32.66666793823242
+      ]
+    },
+    {
+      "name": "scale 3: nine-grid anchor aligns",
+      "passed": true,
+      "detail": [
+        16.66666603088379,
+        60.66666793823242
+      ]
+    },
+    {
+      "name": "scale 3: image extent preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 3: whole-text spacing preserved",
+      "passed": true
+    },
+    {
+      "name": "scale 3: nine-grid seams preserved",
+      "passed": true
+    },
+    {
+      "name": "parent-only transform 16: retained text aligns at 2x",
+      "passed": true
+    },
+    {
+      "name": "parent-only transform 16.1: retained text aligns at 2x",
+      "passed": true
+    },
+    {
+      "name": "parent-only transform 16.25: retained text aligns at 2x",
+      "passed": true
+    },
+    {
+      "name": "parent-only transform 16.5: retained text aligns at 2x",
+      "passed": true
+    },
+    {
+      "name": "parent-only transform 16.75: retained text aligns at 2x",
+      "passed": true
+    },
+    {
+      "name": "parent-only transform 17.1: retained text aligns at 2x",
+      "passed": true
+    },
+    {
+      "name": "parent motion retains command stream identity",
+      "passed": true
+    },
+    {
+      "name": "explicit child off overrides on container",
+      "passed": true
+    },
+    {
+      "name": "explicit child on overrides animation container off",
+      "passed": true
+    },
+    {
+      "name": "animation container off restores fractional motion",
+      "passed": true,
+      "detail": [
+        16.350000381469727,
+        16.450000762939453,
+        16.549999237060547
+      ]
+    },
+    {
+      "name": "project default applies when all ancestors inherit",
+      "passed": true
+    },
+    {
+      "name": "reparent invalidates inherited mode",
+      "passed": true
+    },
+    {
+      "name": "reparent back restores inherited mode",
+      "passed": true
+    },
+    {
+      "name": "already aligned image has no extra movement",
+      "passed": true,
+      "detail": [
+        16,
+        12
+      ]
+    },
+    {
+      "name": "centered fractional layout aligns without changing layout values",
+      "passed": true
+    },
+    {
+      "name": "layout coordinates and anchor retained",
+      "passed": true
+    },
+    {
+      "name": "rotation 0 and noninteger scale preserve all edges",
+      "passed": true
+    },
+    {
+      "name": "rotation 17 and noninteger scale preserve all edges",
+      "passed": true
+    },
+    {
+      "name": "rotation -23 and noninteger scale preserve all edges",
+      "passed": true
+    },
+    {
+      "name": "text update realigns new geometry",
+      "passed": true
+    },
+    {
+      "name": "image frame replacement realigns without transform change",
+      "passed": true
+    },
+    {
+      "name": "Default-off single-quad texture replacement writes vertices once",
+      "passed": true,
+      "detail": {
+        "writes": 1
+      }
+    },
+    {
+      "name": "Texture replacement reapplies the same alignment offset when enabled",
+      "passed": true
+    },
+    {
+      "name": "Disabling pixel alignment clears the existing offset once and skips later submissions",
+      "passed": true,
+      "detail": {
+        "snapUpdates": 1,
+        "writes": 1
+      }
+    },
+    {
+      "name": "Re-enabling pixel alignment reuses its state and restores the offset",
+      "passed": true
+    },
+    {
+      "name": "Disabling pixel alignment skips cleanup when a simultaneous texture swap already clears the offset",
+      "passed": true,
+      "detail": {
+        "snapUpdates": 0,
+        "writes": 1
+      }
+    },
+    {
+      "name": "Default-off texture replacement does not retransform the retained command stream",
+      "passed": true,
+      "detail": {
+        "transformUpdates": 0
+      }
+    },
+    {
+      "name": "text precision: 78.5 logical units remain exactly 157 physical pixels with switch off and on",
+      "passed": true,
+      "detail": {
+        "off": [
+          [
+            16.75,
+            91
+          ],
+          [
+            95.25,
+            91
+          ]
+        ],
+        "on": [
+          [
+            17,
+            91
+          ],
+          [
+            95.5,
+            91
+          ]
+        ]
+      }
+    },
+    {
+      "name": "character text preserves fractional advances with one offset",
+      "passed": true
+    },
+    {
+      "name": "rich text renders multiple runs under the same node",
+      "passed": true
+    },
+    {
+      "name": "scrollRect clipping remains active with snapped nine-grid",
+      "passed": true
+    },
+    {
+      "name": "fractional scrollRect offset is included after the node transform",
+      "passed": true
+    },
+    {
+      "name": "bitmap cache composite uses target-aware alignment",
+      "passed": true
+    },
+    {
+      "name": "cached composite responds to fractional motion",
+      "passed": true
+    },
+    {
+      "name": "turning off cache container removes composite snap",
+      "passed": true
+    },
+    {
+      "name": "filter composite follows the same alignment path",
+      "passed": true
+    },
+    {
+      "name": "bitmap font preserves fractional glyph spacing",
+      "passed": true
+    },
+    {
+      "name": "scale 1: GPU samples match the aligned baseline only when enabled",
+      "passed": true,
+      "detail": {
+        "deltaOff": 95232,
+        "maxOn": 0
+      }
+    },
+    {
+      "name": "scale 1.25: GPU samples match the aligned baseline only when enabled",
+      "passed": true,
+      "detail": {
+        "deltaOff": 95232,
+        "maxOn": 0
+      }
+    },
+    {
+      "name": "scale 1.5: GPU samples match the aligned baseline only when enabled",
+      "passed": true,
+      "detail": {
+        "deltaOff": 95232,
+        "maxOn": 0
+      }
+    },
+    {
+      "name": "scale 2: GPU samples match the aligned baseline only when enabled",
+      "passed": true,
+      "detail": {
+        "deltaOff": 95232,
+        "maxOn": 0
+      }
+    },
+    {
+      "name": "scale 3: GPU samples match the aligned baseline only when enabled",
+      "passed": true,
+      "detail": {
+        "deltaOff": 95232,
+        "maxOn": 0
+      }
+    },
+    {
+      "name": "pending transform version reapplies alignment after geometry refresh",
+      "passed": true
+    },
+    {
+      "name": "camera-only motion 0.25: final pixel anchor is aligned",
+      "passed": true,
+      "detail": {
+        "px": 163,
+        "py": 124
+      }
+    },
+    {
+      "name": "two camera areas share a pass without sharing their camera projection 0.25",
+      "passed": true,
+      "detail": {
+        "bx": 155,
+        "by": 122
+      }
+    },
+    {
+      "name": "camera-only motion 0.5: final pixel anchor is aligned",
+      "passed": true,
+      "detail": {
+        "px": 163,
+        "py": 124
+      }
+    },
+    {
+      "name": "two camera areas share a pass without sharing their camera projection 0.5",
+      "passed": true,
+      "detail": {
+        "bx": 155,
+        "by": 122
+      }
+    },
+    {
+      "name": "camera-only motion 0.75: final pixel anchor is aligned",
+      "passed": true,
+      "detail": {
+        "px": 163,
+        "py": 124
+      }
+    },
+    {
+      "name": "two camera areas share a pass without sharing their camera projection 0.75",
+      "passed": true,
+      "detail": {
+        "bx": 155,
+        "by": 122
+      }
+    },
+    {
+      "name": "alignment does not add render elements / draw batches",
+      "passed": true,
+      "detail": {
+        "offCalls": 1,
+        "onCalls": 1
+      }
+    },
+    {
+      "name": "mixed per-node on/off modes keep the same batch",
+      "passed": true
+    },
+    {
+      "name": "steady frames reuse snap scratch objects and do not rewrite static vertices",
+      "passed": true,
+      "detail": {
+        "modified": 0
+      }
+    },
+    {
+      "name": "mode change does not broadcast repaint or rebuild the live pass",
+      "passed": true,
+      "detail": {
+        "repaintCalls": 0
+      }
+    },
+    {
+      "name": "mode change dirties nested inherited caches and preserves explicit override cache",
+      "passed": true
+    },
+    {
+      "name": "mode propagation stops at explicit overrides and leaves unrelated trees untouched",
+      "passed": true,
+      "detail": {
+        "protectedVisits": 0,
+        "unrelatedVisits": 0
+      }
+    },
+    {
+      "name": "only affected flattened passes actually redraw after the mode change",
+      "passed": true,
+      "detail": {
+        "renders": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "name": "nested cached image refreshes its render-only alignment",
+      "passed": true
+    },
+    {
+      "name": "equivalent explicit mode does not invalidate caches",
+      "passed": true
+    },
+    {
+      "name": "reparent changes only the moved inherited branch",
+      "passed": true
+    },
+    {
+      "name": "reparent lifecycle callbacks observe the correct old/new inherited mode",
+      "passed": true,
+      "detail": {
+        "removedMode": false,
+        "addedMode": true
+      }
+    },
+    {
+      "name": "ancestor change stops at the new equivalent explicit override",
+      "passed": true
+    },
+    {
+      "name": "changing a detached mask mode invalidates its consuming cache",
+      "passed": true
+    },
+    {
+      "name": "mask submission uses the updated mode after cache invalidation",
+      "passed": true
+    },
+    {
+      "name": "no runtime or GPU validation errors",
+      "passed": true,
+      "detail": []
+    }
+  ],
+  "errors": [],
+  "engineBundleSHA256": {
+    "laya.core.js": "c332382c0c50aa3be3c3b399019fa6f67b01c7f633b9e8c394675c4b8fb1a8df",
+    "laya.ui2.js": "47f67368c3bb2b60b733077fcf80b6f7aa3fda9ddc44a9f7de20c1b8bdadb793",
+    "laya.webgl_2D.js": "411c92b36587ce2dc4976fc7a610643d84bdd5266b5181279cae2687c8bc65c7",
+    "laya.webgpu_2D.js": "9f6f4f4fea43fe23acef4f5e9bc0b2c85901ccb0ad754b141bf4a97c942d8857"
+  }
+}

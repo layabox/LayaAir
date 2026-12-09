@@ -65,3 +65,13 @@ export enum SubPassFlag {
     /** @internal */
     UPDATE_POSTPROCESS = RenderTexture | RenderTextureContent | PostProcess,
 }
+
+/**
+ * @en Sprite pixel alignment mode.
+ * @zh Sprite 像素对齐模式。
+ */
+export enum PixelSnapMode {
+    Inherit = 0,
+    On = 1,
+    Off = 2,
+}

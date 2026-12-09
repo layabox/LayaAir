@@ -49,6 +49,13 @@ export class Config {
      */
     static useRetinalCanvas: boolean = false;
 
+    /**
+     * @en Default pixel alignment for Graphics images and text. Off by default.
+     * Changes apply on redraw. Existing render textures keep their content until repainted.
+     * @zh Graphics 图片和文字的默认像素对齐开关，默认关闭。修改后在重绘时使用新值，已有渲染纹理在重绘前保留原内容。
+     */
+    static pixelSnap: boolean = false;
+
     //-------------2D settings---------------------
 
     /**

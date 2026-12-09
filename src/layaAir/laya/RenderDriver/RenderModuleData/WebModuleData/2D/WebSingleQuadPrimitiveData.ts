@@ -125,6 +125,12 @@ export class WebSingleQuadPrimitiveData {
 		this._releaseUnit();
 	}
 
+	/** @internal Untextured geometry uses the node origin, as in the command stream. */
+	getPixelSnapAnchor(out: Matrix): void {
+		out.tx = this._texture ? this._localX0 : 0;
+		out.ty = this._texture ? this._localY0 : 0;
+	}
+
 	updateTransform(matrix: Matrix, globalAlpha: number, writeAlpha: boolean = true): void {
 		if (!this._active || !this._unit || !this._geometryVisible)
 			return;
