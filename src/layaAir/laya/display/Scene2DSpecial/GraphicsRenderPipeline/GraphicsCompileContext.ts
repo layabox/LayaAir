@@ -365,25 +365,16 @@ export class GraphicsCompileContext {
       let resource = this._resolveBaseTextureResource(texture);
       uv = uv || Texture.DEF_UV;
       let matrix = this._matrixState();
-      if (!italicDeg && pixelSnap && (!matrix || !matrix._bTransform)) {
-         let tx = matrix ? matrix.tx : 0;
-         let ty = matrix ? matrix.ty : 0;
-         let right = Math.round(x + width + tx);
-         let bottom = Math.round(y + height + ty);
-         x = Math.round(x + tx);
-         y = Math.round(y + ty);
-         width = right - x;
-         height = bottom - y;
-         matrix = null;
-      }
-      if (!italicDeg && (!pixelSnap || !matrix || !matrix._bTransform)) {
+      // Texture extents and glyph spacing stay exact. Position alignment belongs to the
+      // render-target submission path, after owner/ancestor, camera and pass transforms.
+      if (!italicDeg) {
          this._writeTextureQuad(x, y, width, height,
             uv[0], uv[1], uv[4] == null ? uv[2] : uv[4], uv[5] == null ? uv[3] : uv[5],
             color, this._opAlpha(1), this._opBlend(), this._resolvedTextureLayer, matrix, resource, null);
          return;
       }
       GraphicsGeometryHelper.writeTextQuad(COMPILE_TEXT_VERTICES, COMPILE_TEXT_UVS,
-         x, y, width, height, uv, italicDeg || 0, pixelSnap, this._curMat, this._matrixChanged);
+         x, y, width, height, uv, italicDeg || 0, false, this._curMat, this._matrixChanged);
       this._writeMesh(0, 0, COMPILE_TEXT_VERTICES, COMPILE_TEXT_UVS, COMPILE_QUAD_INDICES, null,
          resource, this._resolvedTextureLayer, color, this._opAlpha(1), this._opBlend(), null, null);
    }

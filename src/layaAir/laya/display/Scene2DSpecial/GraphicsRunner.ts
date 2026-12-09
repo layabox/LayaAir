@@ -804,17 +804,8 @@ export class GraphicsRunner {
         //凡是这个都是在_mesh上操作，不用考虑samekey
         this.transformQuad(x, y, width, height, italicDeg, m || this._curMat, ops);
 
-        if (pixelSnap) {
-            var round: Function = Math.round;
-            ops[0] = round(ops[0]);//  (ops[0] + 0.5) | 0;	// 这么计算负的时候会有问题
-            ops[1] = round(ops[1]);
-            ops[2] = round(ops[2]);
-            ops[3] = round(ops[3]);
-            ops[4] = round(ops[4]);
-            ops[5] = round(ops[5]);
-            ops[6] = round(ops[6]);
-            ops[7] = round(ops[7]);
-        }
+        // Do not round texture edges here: e.g. 157 physical texels at scale 2
+        // must remain 78.5 logical units. UI position alignment is render-target aware.
 
         //lastRender = false;
         // if (lastRender) {

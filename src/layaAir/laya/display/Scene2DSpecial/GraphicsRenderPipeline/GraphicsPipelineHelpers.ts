@@ -222,10 +222,6 @@ function writeTextQuad(vertices: number[], uvs: number[], x: number, y: number, 
 		vertices[4] = a4; vertices[5] = a5;
 		vertices[6] = a6; vertices[7] = a7;
 	}
-	if (pixelSnap) {
-		for (let i = 0; i < 8; i++)
-			vertices[i] = Math.round(vertices[i]);
-	}
 	writeTextureQuadUVs(uvs, uv);
 }
 

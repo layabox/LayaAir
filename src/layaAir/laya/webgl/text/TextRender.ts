@@ -135,13 +135,13 @@ export class TextRender {
 
                 let quadColor = cc.length > 1 ? 0xffffffff : drawColor; //emoji总是用白色绘制
                 if (drawTexture) {
-                    drawTexture(ri.tex, x + ri.x, y + ri.y, ri.w, ri.h, ri.uv, quadColor, italicDeg, true);
+                    drawTexture(ri.tex, x + ri.x, y + ri.y, ri.w, ri.h, ri.uv, quadColor, italicDeg, false);
                 }
                 else {
                     this.owner._inner_drawTexture(ri.tex, ri.tex.id,
                         x + ri.x, y + ri.y, ri.w, ri.h,
                         mat, ri.uv, 1.0, quadColor,
-                        italicDeg, true);
+                        italicDeg, false);
                 }
 
                 x += ri.advance + stroke + letterSpacing;
@@ -165,11 +165,11 @@ export class TextRender {
             renderInfo[0] = ri;
 
             if (drawTexture)
-                drawTexture(ri.tex, x + ri.x, y + ri.y, ri.w, ri.h, ri.uv, drawColor, italicDeg, true);
+                drawTexture(ri.tex, x + ri.x, y + ri.y, ri.w, ri.h, ri.uv, drawColor, italicDeg, false);
             else
                 this.owner._inner_drawTexture(ri.tex, ri.tex.id,
                     x + ri.x, y + ri.y, ri.w, ri.h,
-                    this.owner._curMat, ri.uv, 1.0, drawColor, italicDeg, true);
+                    this.owner._curMat, ri.uv, 1.0, drawColor, italicDeg, false);
 
             for (let i = 1, n = renderInfo.length; i < n; i++)
                 this.free(renderInfo[i]);
