@@ -2392,21 +2392,16 @@ export class ShurikenParticleSystem extends GeometryElement implements IClone {
     _updateRenderParams(state: RenderContext3D): void {
         //this._bufferState.bind();
         var indexCount: number;
-        // 单段范围走替换：驱动可在范围未变时跳过，不作废几何的绘制缓存。
+        this.clearRenderParams();
         if (this._firstActiveElement < this._firstFreeElement) {
             indexCount = (this._firstFreeElement - this._firstActiveElement) * this._indexStride;
-            this._replaceDrawElemenParams(indexCount, 2 * this._firstActiveElement * this._indexStride);
+            this.setDrawElemenParams(indexCount, 2 * this._firstActiveElement * this._indexStride);
             // LayaGL.renderDrawConatext.drawElements(MeshTopology.Triangles, indexCount, IndexFormat.UInt16, 2 * this._firstActiveElement * this._indexStride);
             // Stat.trianglesFaces += indexCount / 3;
             // Stat.renderBatches++;
         } else {
             indexCount = (this._bufferMaxParticles - this._firstActiveElement) * this._indexStride;
-            if (this._firstFreeElement > 0) {
-                this.clearRenderParams();
-                this.setDrawElemenParams(indexCount, 2 * this._firstActiveElement * this._indexStride);
-            } else {
-                this._replaceDrawElemenParams(indexCount, 2 * this._firstActiveElement * this._indexStride);
-            }
+            this.setDrawElemenParams(indexCount, 2 * this._firstActiveElement * this._indexStride);
             // LayaGL.renderDrawConatext.drawElements(MeshTopology.Triangles, indexCount, IndexFormat.UInt16, 2 * this._firstActiveElement * this._indexStride);
             // Stat.trianglesFaces += indexCount / 3;
             // Stat.renderBatches++;

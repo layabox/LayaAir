@@ -84,20 +84,6 @@ export class GeometryElement {
     }
 
     /**
-     * @internal
-     * 用一段索引渲染参数替换全部渲染参数；驱动不支持替换时退回 clear + set。
-     */
-    _replaceDrawElemenParams(count: number, offset: number): void {
-        const geometry = this._geometryElementOBj;
-        if (geometry.replaceDrawElemenParams) {
-            geometry.replaceDrawElemenParams(count, offset);
-        } else {
-            geometry.clearRenderParams();
-            geometry.setDrawElemenParams(count, offset);
-        }
-    }
-
-    /**
      * @en Number of instances to draw
      * @zh 要绘制的实例数量
      */
