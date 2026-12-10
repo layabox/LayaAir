@@ -59,3 +59,32 @@ export class LayaXChunkPages {
         return LayaXChunkPages._pages[pageId];
     }
 }
+
+const pageData = new WeakMap<ArrayBufferLike, DataView>();
+
+/** @internal A bound component row in a JS-backed chunk. The ECS owns the entity column. */
+export class LayaXChunkRow {
+    private readonly page: DataView;
+    private readonly header: number;
+    private readonly entityOffset: number;
+    private readonly low: number;
+    private readonly high: number;
+
+    constructor(version: Uint32Array, private readonly slot: number) {
+        let page = pageData.get(version.buffer);
+        if (!page) pageData.set(version.buffer, page = new DataView(version.buffer));
+        this.page = page;
+        // Chunk ABI: count at 0, version at 8, packed 64-bit entity IDs after the 64-byte header.
+        this.header = version.byteOffset - 8;
+        this.entityOffset = this.header + 64 + slot * 8;
+        this.low = page.getUint32(this.entityOffset, true);
+        this.high = page.getUint32(this.entityOffset + 4, true);
+    }
+
+    isCurrent(): boolean {
+        // Swap-remove leaves the former tail's bytes intact, outside the live row count.
+        return this.slot < this.page.getUint16(this.header, true)
+            && this.low === this.page.getUint32(this.entityOffset, true)
+            && this.high === this.page.getUint32(this.entityOffset + 4, true);
+    }
+}

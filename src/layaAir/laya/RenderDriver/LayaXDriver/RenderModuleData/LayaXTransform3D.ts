@@ -6,7 +6,7 @@ import { Matrix4x4 } from "../../../maths/Matrix4x4";
 import { Quaternion } from "../../../maths/Quaternion";
 import { Vector3 } from "../../../maths/Vector3";
 import { NativeMemory } from "../../RenderModuleData/RuntimeModuleData/NativeMemory";
-import { LayaXChunkPages } from "./LayaXChunkPages";
+import { LayaXChunkPages, LayaXChunkRow } from "./LayaXChunkPages";
 
 const enum Property { LocalPosition, LocalRotation, LocalScale, Position, Rotation, LocalEuler, WorldEuler, WorldScale }
 const inverseRotation = new Quaternion();
@@ -33,6 +33,15 @@ function pageClock(page: ArrayBufferLike, offset: number): Uint32Array {
     return clock;
 }
 const editState = Symbol("transform edit");
+const worldPositionOwner = Symbol("world position owner");
+const animationListenerRoots = new WeakMap<Transform3D, { revision: number }>();
+
+function invalidateAnimationListeners(transform: Transform3D): void {
+    for (let node = transform; node; node = node._parent) {
+        const watch = animationListenerRoots.get(node);
+        if (watch) watch.revision++;
+    }
+}
 const noRow = new DataView(new ArrayBuffer(4));
 const chunkData = new WeakMap<Uint32Array, DataView>();
 let structureEpoch: Uint32Array;
@@ -57,6 +66,7 @@ class EditState {
 }
 
 interface EditHandle {
+    [worldPositionOwner]?: LayaXTransform3D;
     [rowData]: DataView;
     [rowRevision]: number;
     [componentOffset]: number;
@@ -92,12 +102,33 @@ function axisDescriptor(axis: number, get: () => number): PropertyDescriptor {
     };
 }
 const vectorAxes = { x: axisDescriptor(0, readX), y: axisDescriptor(1, readY), z: axisDescriptor(2, readZ) };
+const childPositionAxes = {
+    x: axisDescriptor(0, function(this: EditHandle) {
+        const pending = this[editState].pending;
+        return pending && 0 in pending ? pending[0] : this[worldPositionOwner]._readChildPosition(0);
+    }),
+    y: axisDescriptor(1, function(this: EditHandle) {
+        const pending = this[editState].pending;
+        return pending && 1 in pending ? pending[1] : this[worldPositionOwner]._readChildPosition(1);
+    }),
+    z: axisDescriptor(2, function(this: EditHandle) {
+        const pending = this[editState].pending;
+        return pending && 2 in pending ? pending[2] : this[worldPositionOwner]._readChildPosition(2);
+    })
+};
 const quaternionAxes = { ...vectorAxes, w: axisDescriptor(3, readW) };
 const ALL_WORLD_FLAGS = Transform3D.TRANSFORM_WORLDMATRIX | Transform3D.TRANSFORM_WORLDPOSITION
     | Transform3D.TRANSFORM_WORLDQUATERNION | Transform3D.TRANSFORM_WORLDEULER | Transform3D.TRANSFORM_WORLDSCALE;
 
 /** Local TRS belongs to the ECS row. Public vector handles stage edits until the property setter commits them. */
 export class LayaXTransform3D extends Transform3D {
+
+    /** @internal The animation dispatcher observes only the common ancestor of an active state's owners. */
+    static _watchAnimationListeners(root: Transform3D): { revision: number } {
+        let watch = animationListenerRoots.get(root);
+        if (!watch) animationListenerRoots.set(root, watch = { revision: 0 });
+        return watch;
+    }
 
     static TRANSFORM_LOCALQUATERNION_DATAOFFSET: number = 0;
     static TRANSFORM_LOCALEULER_DATAOFFSET: number = 4;
@@ -125,6 +156,7 @@ export class LayaXTransform3D extends Transform3D {
     private _boundEpoch = -1;
     // Declare binding fields on every instance so loading, subscribing and
     // reading a detached node in different orders keep the same field offsets.
+    private _rowIdentity: LayaXChunkRow = null;
     private _rowVersion: Uint32Array = null;
     private _posView: Float32Array = null;
     private _rotView: Float32Array = null;
@@ -139,6 +171,7 @@ export class LayaXTransform3D extends Transform3D {
     private _explicitEulerRotation: Float32Array = null;
     private _explicitMatrixTRS: Float32Array = null;
     private _eventEpoch = -1;
+    private _legacyFlags: Uint32Array = null;
     // Clock 0 advances for every native animation publication. Clock 1 only
     // advances when a transform receives its first native write.
     private _animationClock = 0;
@@ -149,6 +182,10 @@ export class LayaXTransform3D extends Transform3D {
 
     constructor(owner: Sprite3D) {
         super(owner);
+        if (!this._nativeObj.takeLocalChanges) {
+            this._legacyFlags = new Uint32Array(2);
+            this._nativeObj.bindChangeFlagBuffer(this._legacyFlags.buffer);
+        }
     }
 
     protected _initProperty(): void {
@@ -164,6 +201,7 @@ export class LayaXTransform3D extends Transform3D {
     protected onStartListeningToType(type: string): void {
         super.onStartListeningToType(type);
         if (type === Event.TRANSFORM_CHANGED) {
+            invalidateAnimationListeners(this);
             this._hasTransformChangedListener = true;
             this._rootReadEpoch = -1;
             let p: any = this._parent;
@@ -185,18 +223,23 @@ export class LayaXTransform3D extends Transform3D {
 
     private _bindSubtree(): void {
         if (this._viewsBound) this._checkViewStale();
-        else this._bindViews();
+        else {
+            this._bindViews();
+            if (this._explicitMatrixTRS) this._publishExplicitMatrix();
+        }
         for (const child of this._children) {
             if (child instanceof LayaXTransform3D) child._bindSubtree();
         }
     }
 
     destroyEntity(): void {
-        this._nativeObj.destroyEntity();
         this._dropSubtree();
+        this._nativeObj.destroyEntity();
     }
 
     private _dropSubtree(): void {
+        if (this._explicitMatrixTRS && this.isEntityValid && !this._nativeObj.hasExplicitLocalMatrix?.())
+            this._explicitMatrixTRS = null;
         this._dropViews();
         for (const child of this._children) {
             if (child instanceof LayaXTransform3D) child._dropSubtree();
@@ -205,6 +248,7 @@ export class LayaXTransform3D extends Transform3D {
 
     private _dropViews(): void {
         this._rootReadEpoch = -1;
+        this._rowIdentity = null;
         this._viewsBound = false;
         this._posView = this._rotView = this._scaleView = this._worldView = this._worldPosView = null;
         this._rowVersion = this._dirtyWordView = null;
@@ -245,8 +289,10 @@ export class LayaXTransform3D extends Transform3D {
             if (mBuf) this._worldView = new Float32Array(mBuf, mOff, 16);
         }
         const versionLoc = this._nativeObj.getChunkViewLoc(3);
-        if (versionLoc >= 0)
+        if (versionLoc >= 0) {
             this._rowVersion = pageClock(tBuf, versionLoc - tPid * 0x100000000);
+            this._rowIdentity = new LayaXChunkRow(this._rowVersion, idx);
+        }
         this._dirtyMask = (1 << (idx & 31)) >>> 0;
         this._viewsBound = true;
         this._bindEpoch();
@@ -298,11 +344,24 @@ export class LayaXTransform3D extends Transform3D {
     // Page-backed rows expose ChunkHeader.version directly, including in the Android V8 sandbox.
     private _structureEpoch(): number {
         const view = this._rowVersion || structureEpoch;
-        return view ? view[0] : this._nativeObj.getStructureEpoch();
+        return view ? view[0] : this._legacyFlags ? 0 : this._nativeObj.getStructureEpoch();
     }
 
     private _checkViewStale(): void {
-        if (this._viewsBound && this._boundEpoch !== this._structureEpoch()) {
+        if (!this._viewsBound) return;
+        if (this._legacyFlags && (this._legacyFlags[1] & 0x80000000)) {
+            this._legacyFlags[1] &= 0x7fffffff;
+            this._dropViews();
+            this._bindViews();
+            return;
+        }
+        const version = this._structureEpoch();
+        if (this._boundEpoch !== version) {
+            if (this._rowIdentity && this._rowIdentity.isCurrent()) {
+                this._boundEpoch = version;
+                this._updateEditRows();
+                return;
+            }
             this._dropViews();
             this._bindViews();
         }
@@ -318,7 +377,8 @@ export class LayaXTransform3D extends Transform3D {
         if (!this._hasTransformChangedListener && !this._subtreeListenerTotal) return;
         const epoch = LayaXTransform3D._syncEpochView;
         if (epoch && this._eventEpoch === epoch[this._animationClock]) return;
-        const bits = this._nativeObj.takeLocalChanges();
+        const bits = this._legacyFlags ? this._legacyFlags[1] & 7 : this._nativeObj.takeLocalChanges();
+        if (this._legacyFlags) this._legacyFlags[1] &= ~bits;
         if (epoch) {
             const clock = epoch.length > 1 && !(bits & 8) ? 1 : 0;
             if (clock !== this._animationClock) this._rootReadEpoch = -1;
@@ -340,8 +400,11 @@ export class LayaXTransform3D extends Transform3D {
         let handle = edits[kind];
         if (!handle) {
             const quat = kind === Property.LocalRotation || kind === Property.Rotation;
-            handle = Object.create(quat ? Quaternion.prototype : Vector3.prototype, quat ? quaternionAxes : vectorAxes);
+            const childPosition = kind === Property.Position && !!this._parent;
+            const axes = childPosition ? childPositionAxes : quat ? quaternionAxes : vectorAxes;
+            handle = Object.create(quat ? Quaternion.prototype : Vector3.prototype, axes);
             const h = handle as unknown as EditHandle;
+            if (childPosition) h[worldPositionOwner] = this;
             h[editState] = new EditState(axis => this._component(kind, axis));
             this._bindEdit(h, kind);
             edits[kind] = handle;
@@ -390,10 +453,26 @@ export class LayaXTransform3D extends Transform3D {
         }
     }
 
+    /** @internal Read one live world component. Each axis rechecks its ancestors so writes to a destination can reenter. */
+    _readChildPosition(axis: number): number {
+        const world = this._worldView;
+        if (world && this._parent) {
+            let node: Transform3D = this;
+            while (node instanceof LayaXTransform3D) {
+                const clock = node._rowVersion;
+                if (!clock || node._boundEpoch !== clock[0]
+                    || (node._dirtyWordView[0] & node._dirtyMask) !== 0) break;
+                node = node._parent;
+                if (!node) return world[12 + axis];
+            }
+        }
+        return this._component(Property.Position, axis);
+    }
+
     private _component(kind: Property, axis: number): number {
         this._checkViewStale();
         if (kind === Property.Position && this._parent) {
-            if (this._worldView && !this._hierarchyDirty(true)) return this._worldView[12 + axis];
+            if (this._worldView && !this._hierarchyDirty()) return this._worldView[12 + axis];
             const e = this._parent.worldMatrix.elements;
             const p = this._posView;
             if (p) return e[axis] * p[0] + e[axis + 4] * p[1] + e[axis + 8] * p[2] + e[axis + 12];
@@ -410,9 +489,18 @@ export class LayaXTransform3D extends Transform3D {
                     return axis === 0 ? e.x : axis === 1 ? e.y : e.z;
                 this._explicitEulerRotation = null;
             }
-            q.getYawPitchRoll(e);
-            const component = axis === 0 ? e.y : axis === 1 ? e.x : e.z;
-            return component * Transform3D._angleToRandin;
+            // Invert createFromYawPitchRoll (Y-X-Z) using the quaternion's
+            // squared norm. A quarter turn stored as float32 is not exactly unit length.
+            const { x, y, z, w } = q;
+            const norm = x*x + y*y + z*z + w*w;
+            const yawSin = 2 * (x*z + w*y), yawCos = norm - 2 * (x*x + y*y);
+            const horizontal = Math.hypot(yawSin, yawCos);
+            let angle: number;
+            if (axis === 0) angle = Math.atan2(2 * (w*x - y*z), horizontal);
+            else if (horizontal <= norm * 1e-7)
+                angle = axis === 1 ? Math.atan2(2 * (w*y - x*z), norm - 2 * (y*y + z*z)) : 0;
+            else angle = axis === 1 ? Math.atan2(yawSin, yawCos) : Math.atan2(2 * (x*y + w*z), norm - 2 * (x*x + z*z));
+            return angle * Transform3D._angleToRandin;
         }
         if (kind === Property.WorldScale)
             return this._worldScale()[axis === 0 ? "x" : axis === 1 ? "y" : "z"];
@@ -431,11 +519,10 @@ export class LayaXTransform3D extends Transform3D {
         return this._nativeFloat32Buffer[LayaXTransform3D.TRANSFORM_LOCALPOS_DATAOFFSET + axis];
     }
 
-    private _hierarchyDirty(checkExplicitMatrix = false): boolean {
+    private _hierarchyDirty(): boolean {
         for (let p: Transform3D = this; p; p = p._parent) {
             if (!(p instanceof LayaXTransform3D)) return true;
             p._checkViewStale();
-            if (checkExplicitMatrix && p._explicitMatrixTRS) return true;
             if (!p._dirtyWordView || (p._dirtyWordView[0] & p._dirtyMask)) return true;
         }
         return false;
@@ -453,8 +540,11 @@ export class LayaXTransform3D extends Transform3D {
         const x = value.x, y = value.y, z = value.z;
         const w = kind === Property.LocalRotation ? (value as Quaternion).w : 0;
         this._clearEdit(kind);
+        if (this._explicitMatrixTRS) {
+            this._explicitMatrixTRS = null;
+            this._nativeObj.setExplicitLocalMatrix?.(false);
+        }
         this._checkViewStale();
-        this._explicitMatrixTRS = null;
         let row = this._posView, offset = LayaXTransform3D.TRANSFORM_LOCALPOS_DATAOFFSET;
         if (kind === Property.LocalRotation) {
             this._explicitEulerRotation = null;
@@ -464,6 +554,8 @@ export class LayaXTransform3D extends Transform3D {
             row = this._scaleView;
             offset = LayaXTransform3D.TRANSFORM_LOCALSCALE_DATAOFFSET;
         }
+        // Older Native restores detached TRS from its setter-side copy.
+        if (this._legacyFlags) row = null;
         const target = row || this._nativeFloat32Buffer, i = row ? 0 : offset;
         target[i] = x;
         target[i + 1] = y;
@@ -565,7 +657,8 @@ export class LayaXTransform3D extends Transform3D {
         const key = this._explicitMatrixTRS;
         if (key) {
             if (sameRotation(q, key) && p.x === key[4] && p.y === key[5] && p.z === key[6]
-                && s.x === key[7] && s.y === key[8] && s.z === key[9])
+                && s.x === key[7] && s.y === key[8] && s.z === key[9]
+                && (!this.isEntityValid || this._nativeObj.hasExplicitLocalMatrix?.()))
                 return this._localMatrix;
             this._explicitMatrixTRS = null;
         }
@@ -575,6 +668,8 @@ export class LayaXTransform3D extends Transform3D {
     }
     set localMatrix(value: Matrix4x4) {
         const previousKey = this._explicitMatrixTRS;
+        // Replace an existing override in its current row after all three TRS writes.
+        this._explicitMatrixTRS = null;
         value.cloneTo(this._localMatrix);
         this._localMatrix.decomposeTransRotScale(this._localPosition, this._localRotation, this._localScale);
         this._writeLocal(Property.LocalPosition, this._localPosition);
@@ -589,6 +684,9 @@ export class LayaXTransform3D extends Transform3D {
             p.writeTo(key, 4);
             s.writeTo(key, 7);
             this._explicitMatrixTRS = key;
+            if (this.isEntityValid) this._publishExplicitMatrix();
+        } else if (previousKey) {
+            this._nativeObj.setExplicitLocalMatrix?.(false);
         }
         this._setTransformFlag(Transform3D.TRANSFORM_LOCALMATRIX, false);
         this._clearEdit(Property.Position);
@@ -598,11 +696,22 @@ export class LayaXTransform3D extends Transform3D {
     }
 
     get isDefaultMatrix(): boolean { return this.localMatrix.isIdentity(); }
+
+    private _publishExplicitMatrix(): void {
+        if (this._nativeObj.setExplicitLocalMatrix) {
+            this._nativeFloat32Buffer.set(this._localMatrix.elements, LayaXTransform3D.TRANSFORM_LOCALMATRIX_DATAOFFSET);
+            this._nativeObj.setExplicitLocalMatrix(true);
+            this._checkViewStale();
+        } else {
+            // Older renderers can only consume decomposed TRS from the chunk.
+            this._explicitMatrixTRS = null;
+        }
+    }
     get worldNeedUpdate(): boolean { return super.worldNeedUpdate || this._hierarchyDirty(); }
 
     get worldMatrix(): Matrix4x4 {
         this._pollHierarchy();
-        if (!this._hierarchyDirty(true) && this._worldView) this._worldMatrix.elements.set(this._worldView);
+        if (!this._hierarchyDirty() && this._worldView) this._worldMatrix.elements.set(this._worldView);
         else if (this._parent) Matrix4x4.multiply(this._parent.worldMatrix, this.localMatrix, this._worldMatrix);
         else this.localMatrix.cloneTo(this._worldMatrix);
         this._setTransformFlag(Transform3D.TRANSFORM_WORLDMATRIX, false);
@@ -822,6 +931,11 @@ export class LayaXTransform3D extends Transform3D {
 
     /** @internal */
     _setParent(value: Transform3D): void {
+        const previous = this._parent;
+        if (previous !== value) {
+            invalidateAnimationListeners(previous);
+            invalidateAnimationListeners(value);
+        }
         this._rootReadEpoch = -1;
         // 订阅计数迁移:重挂带走的是整棵子树的订阅总量(只迁移监听者本人是错的——
         // 中间节点重挂会带走含订阅者的子树)。须在 super 改链前按旧链减、按新链加。
@@ -839,6 +953,11 @@ export class LayaXTransform3D extends Transform3D {
             }
         }
         super._setParent(value);
+        // _onWorldTransform can dispatch user callbacks while the base class changes the links.
+        if (previous !== value) {
+            invalidateAnimationListeners(previous);
+            invalidateAnimationListeners(this);
+        }
         this._nativeObj.setParent(value ? (value as any)._nativeObj : null);
         this._updateEditRows();
     }
