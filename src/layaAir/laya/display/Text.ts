@@ -251,14 +251,71 @@ export class Text extends Sprite {
     }
 
     /**
+     * @en Resets the text to its initial state so that it can be reused, for example after being taken from an object pool.
+     * @param refresh Whether to refresh the layout after resetting. Default is true.
+     * @zh 将文本重置为初始状态，以便复用，例如从对象池中取出后使用。
+     * @param refresh 重置后是否刷新排版。默认为 true。
+     * @returns The text object itself.
+     * @returns 文本对象本身。
+     */
+    reset(refresh: boolean = true): this {
+        recoverLines(this._lines);
+        HtmlElement.returnToPool(this._elements);
+
+        if (this._objContainer) {
+            this._objContainer.destroy();
+            this._objContainer = null;
+        }
+
+        this._text = "";
+        this._isChanged = false;
+        this._textWidth = 0;
+        this._textHeight = 0;
+        this._fontSizeScale = 1;
+        this._scrollPos = null;
+        this._updatingLayout = false;
+        this._bgDrawCmd = null;
+        this._hideText = false;
+
+        this._textStyle.reset();
+        this._textStyle.fontSize = Config.defaultFontSize;
+        this.font = "";
+
+        this._overflow = Text.VISIBLE;
+        this._wordWrap = false;
+        this._maxWidth = 0;
+        this._padding = [0, 0, 0, 0];
+        this._html = false;
+        this._ubb = false;
+        this._templateVars = null;
+        this._htmlParseOptions = null;
+        this._asPassword = false;
+        this._prompt = "";
+        this._promptColor = null;
+        this._bgColor = null;
+        this._borderColor = null;
+        this._singleCharRender = false;
+        this._lineFill = false;
+        this._singleLineAutoFill = false;
+        this._lineFillRemainderPolicy = "ltr";
+        this.ignoreLang = false;
+        this._parseEscapeChars = false;
+        this._onPostLayout = null;
+
+        if (refresh)
+            this.markChanged();
+
+        return this;
+    }
+
+    /**
      * @en Destroy the text.
      * @param destroyChild Whether to destroy child nodes. Default is true.
      * @zh 销毁文本。
      * @param destroyChild 是否销毁子节点。默认为 true。
      */
     destroy(destroyChild: boolean = true): void {
-        recoverLines(this._lines);
-        HtmlElement.returnToPool(this._elements);
+        this.reset(false);
 
         super.destroy(destroyChild);
     }
