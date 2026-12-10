@@ -1,3 +1,4 @@
+import type { WebForwardAddClusterRP } from "./WebForwardAddClusterRP";
 
 import { Camera, CameraClearFlags, CameraEventFlags, DecalMode } from "../../../../../d3/core/Camera";
 import { ShadowMode } from "../../../../../d3/core/light/ShadowMode";
@@ -62,7 +63,7 @@ export class WebRender3DProcess implements IRender3DProcess {
 
     protected _initRenderPass(camera: Camera, context: IRenderContext3D) {
 
-        const renderPass = this._renderPass.mainRenderpass;
+        const renderPass = this._renderPass.mainRenderpass as WebForwardAddClusterRP;
         const renderRT = camera._getRenderTexture();
 
         //renderpass clear set
@@ -117,8 +118,10 @@ export class WebRender3DProcess implements IRender3DProcess {
         renderPass.enableOpaque = Stat.enableOpaque;
         renderPass.enableTransparent = Stat.enableTransparent;
         renderPass.enableCMD = Stat.enableCameraCMD;
-        renderPass.setBeforeSkyboxCmds(this._getCameraCommands(camera, CameraEventFlags.BeforeSkyBox));
-        renderPass.setBeforeForwardCmds(this._getCameraCommands(camera, CameraEventFlags.BeforeForwardOpaque));
+        renderPass.setDecalCommands(this._decalRenderPass?.getCommands(CameraEventFlags.BeforeForwardOpaque),
+            this._decalRenderPass?.getCommands(CameraEventFlags.BeforeSkyBox));
+        renderPass.setBeforeSkyboxCmds(camera._cameraEventCommandBuffer[CameraEventFlags.BeforeSkyBox]);
+        renderPass.setBeforeForwardCmds(camera._cameraEventCommandBuffer[CameraEventFlags.BeforeForwardOpaque]);
         renderPass.setBeforeTransparentCmds(camera._cameraEventCommandBuffer[CameraEventFlags.BeforeTransparent]);
         this._renderPass.setBeforeImageEffect(camera._cameraEventCommandBuffer[CameraEventFlags.BeforeImageEffect]);
         this._renderPass.setAfterEventCmd(camera._cameraEventCommandBuffer[CameraEventFlags.AfterEveryThing]);
@@ -187,12 +190,6 @@ export class WebRender3DProcess implements IRender3DProcess {
 
             this._renderPass.finalize.blitScreenQuad(renderRT, camera._offScreenRenderTexture, offsetScale);
         }
-    }
-
-    private _getCameraCommands(camera: Camera, event: CameraEventFlags): CommandBuffer[] {
-        const user = camera._cameraEventCommandBuffer[event];
-        const decal = this._decalRenderPass?.getCommands(event);
-        return decal ? [decal, ...(user || [])] : user;
     }
 
     /**

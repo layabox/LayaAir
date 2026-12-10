@@ -6,6 +6,7 @@ import { SubShader } from "../../../RenderEngine/RenderShader/SubShader";
 import { Color } from "../../../maths/Color";
 import { Vector4 } from "../../../maths/Vector4";
 import { LayaGL } from "../../../layagl/LayaGL";
+import { LayaEnv } from "../../../../LayaEnv";
 import { BaseCamera } from "../../core/BaseCamera";
 import DecalVS from "./Decal.vs";
 import DecalFS from "./Decal.fs";
@@ -39,6 +40,13 @@ export class DecalShaderInit {
     static readonly EMISSION_SUBSHADER = 2;
 
     /** @internal */
+    static readonly depthMap = "DecalProjectorDepth";
+    /** @internal */
+    static readonly receiverMap = "DecalReceiver";
+    /** @internal */
+    static get usesSceneMaps(): boolean { return !LayaEnv.isConch && !LayaEnv.isModernAPIs; }
+
+    /** @internal */
     static dbufferDefine: ShaderDefine;
     /** @internal */
     static emissionDefine: ShaderDefine;
@@ -62,17 +70,27 @@ export class DecalShaderInit {
     /** @internal */
     static initUniforms(): void {
         this.dbufferDefine = Shader3D.getDefineByName("LAYA_DBUFFER");
-        const cameraUniform = (name: string, type: ShaderDataType): number => {
+        const factory = LayaGL.renderDeviceFactory;
+        const projector = this.usesSceneMaps ? factory.createGlobalUniformMap(this.depthMap) : BaseCamera.cameraUniformMap;
+        const receiver = this.usesSceneMaps ? factory.createGlobalUniformMap(this.receiverMap) : BaseCamera.cameraUniformMap;
+
+        this.dbufferTextures = [0, 1, 2].map(i => {
+            const name = "u_DBufferTexture" + i;
             const id = Shader3D.propertyNameToID(name);
-            BaseCamera.cameraUniformMap.addShaderUniform(id, name, type);
+            receiver.addShaderUniform(id, name, ShaderDataType.Texture2D);
             return id;
-        };
-        this.dbufferTextures = [0, 1, 2].map(i => cameraUniform("u_DBufferTexture" + i, ShaderDataType.Texture2D));
-        this.dbufferScreenParams = cameraUniform("u_DBufferScreenParams", ShaderDataType.Vector4);
-        this.inverseViewProjection = cameraUniform("u_DecalInverseViewProjection", ShaderDataType.Matrix4x4);
-        this.projectorScreenParams = cameraUniform("u_DecalScreenParams", ShaderDataType.Vector4);
-        this.depthParams = cameraUniform("u_DecalDepthParams", ShaderDataType.Vector4);
-        this.depthTexture = cameraUniform("u_DecalDepthTexture", ShaderDataType.Texture2D);
+        });
+        this.dbufferScreenParams = Shader3D.propertyNameToID("u_DBufferScreenParams");
+        receiver.addShaderUniform(this.dbufferScreenParams, "u_DBufferScreenParams", ShaderDataType.Vector4);
+
+        this.inverseViewProjection = Shader3D.propertyNameToID("u_DecalInverseViewProjection");
+        this.projectorScreenParams = Shader3D.propertyNameToID("u_DecalScreenParams");
+        this.depthParams = Shader3D.propertyNameToID("u_DecalDepthParams");
+        this.depthTexture = Shader3D.propertyNameToID("u_DecalDepthTexture");
+        projector.addShaderUniform(this.inverseViewProjection, "u_DecalInverseViewProjection", ShaderDataType.Matrix4x4);
+        projector.addShaderUniform(this.projectorScreenParams, "u_DecalScreenParams", ShaderDataType.Vector4);
+        projector.addShaderUniform(this.depthParams, "u_DecalDepthParams", ShaderDataType.Vector4);
+        projector.addShaderUniform(this.depthTexture, "u_DecalDepthTexture", ShaderDataType.Texture2D);
         const sprite = LayaGL.renderDeviceFactory.createGlobalUniformMap("Sprite3D");
         this.instanceUV = Shader3D.propertyNameToID("u_DecalUVTransform");
         this.instanceParams = Shader3D.propertyNameToID("u_DecalParams");

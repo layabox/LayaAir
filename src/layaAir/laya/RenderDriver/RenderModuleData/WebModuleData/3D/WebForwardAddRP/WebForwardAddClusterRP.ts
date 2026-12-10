@@ -1,3 +1,4 @@
+import { DecalShaderInit } from "../../../../../d3/shader/decal/DecalShaderInit";
 import { BaseCamera } from "../../../../../d3/core/BaseCamera";
 import { Camera } from "../../../../../d3/core/Camera";
 import { CommandBuffer } from "../../../../../d3/core/render/command/CommandBuffer";
@@ -38,6 +39,8 @@ export class WebForwardAddClusterRP implements IMain3DRP {
     protected _clearColor: Color;
 
 
+    private _decalBeforeOpaque: CommandBuffer;
+    private _decalAfterOpaque: CommandBuffer;
     private _beforeForwardCmds: CommandBuffer[];
     private _beforeSkyboxCmds: CommandBuffer[];
     private _beforeTransparentCmds: CommandBuffer[];
@@ -255,19 +258,49 @@ export class WebForwardAddClusterRP implements IMain3DRP {
         shadervalue.removeDefine(DepthPass.DEPTHPASS);
     }
 
+    setDecalCommands(beforeOpaque: CommandBuffer, afterOpaque: CommandBuffer): void {
+        this._decalBeforeOpaque = beforeOpaque;
+        this._decalAfterOpaque = afterOpaque;
+        beforeOpaque?._apply(false);
+        afterOpaque?._apply(false);
+    }
+
+    private _drawDecalProjectors(context: IRenderContext3D, commands: CommandBuffer): void {
+        if (!commands) return;
+        context.preDrawUniformMaps.add(DecalShaderInit.depthMap);
+        try {
+            context.runCMDList(commands._renderCMDs);
+        } finally {
+            context.preDrawUniformMaps.delete(DecalShaderInit.depthMap);
+        }
+    }
+
     protected _mainPass(context: IRenderContext3D) {
         context.pipelineMode = this.pipelineMode;
+        this._drawDecalProjectors(context, this._decalBeforeOpaque);
         RenderPassUtil.renderCmd(this._beforeForwardCmds, context);
         this._recoverRenderContext3D(context, this.opaqueMRTTarget || this.destTarget);
         context.setClearData(this.opaqueMRTTarget ? this.clearFlag | RenderClearFlag.Color : this.clearFlag,
             this.clearColor, 1, 0, this.opaqueMRTClearColors);
 
         var time = performance.now();//T_Render_OpaqueRender Stat
-        this._opaqueList.renderQueueOnly(context);
+        if (this._decalBeforeOpaque) {
+            context.preDrawUniformMaps.add(DecalShaderInit.receiverMap);
+            context.cameraData.addDefine(DecalShaderInit.dbufferDefine);
+            try {
+                this._opaqueList.renderQueueOnly(context);
+            } finally {
+                context.cameraData.removeDefine(DecalShaderInit.dbufferDefine);
+                context.preDrawUniformMaps.delete(DecalShaderInit.receiverMap);
+            }
+        } else {
+            this._opaqueList.renderQueueOnly(context);
+        }
         // 不透明队列结束后，切回仅主颜色绑定。
         if (this.opaqueMRTTarget) this._recoverRenderContext3D(context, this.destTarget);
         LayaGL.statAgent.recordTimeData(StatElement.T_3DMainPass_Opaque, performance.now() - time);//Stat
 
+        this._drawDecalProjectors(context, this._decalAfterOpaque);
         RenderPassUtil.renderCmd(this._beforeSkyboxCmds, context);
 
         if (this.opaqueMRTTarget) this._recoverRenderContext3D(context, this.destTarget);

@@ -145,6 +145,7 @@ export class DecalRenderPass {
         // 使用包含相机目标 Y 变换的实际 GPU 视投影矩阵；Shader 转换已处理光栅 Y 方向，
         // _screenInvertY 描述纹理呈现方向，不应再据此翻转 NDC。
         this._depthParams.setValue(1, 0, packed ? 1 : 0, 1);
+        const values = DecalShaderInit.usesSceneMaps ? camera.scene._shaderValues : camera._shaderValues;
         let depth = currentDepth;
         if (packed) {
             if (!this._depthCopy || this._depthCopy.width !== width || this._depthCopy.height !== height) {
@@ -158,16 +159,16 @@ export class DecalRenderPass {
             DecalDepthCopyShaderInit.init();
             // Bind raw depth only for the copy; projector draws switch to the packed texture below.
             // 仅在复制时绑定原始深度，后续投射器绘制会切换到打包后的深度纹理。
-            this.afterOpaque.setShaderDataTexture(camera._shaderValues, DecalShaderInit.depthTexture, target.depthStencilTexture);
+            this.afterOpaque.setShaderDataTexture(values, DecalShaderInit.depthTexture, target.depthStencilTexture);
             this.afterOpaque.blitScreenQuad(target.depthStencilTexture, this._depthCopy, null, DecalDepthCopyShaderInit.shader);
             depth = this._depthCopy;
         } else this._releaseDepthCopy();
         if (!depth) throw new Error("The decal pass requires current-frame depth.");
         this._pointClamp(depth);
-        const values = camera._shaderValues;
-        values.setMatrix4x4(DecalShaderInit.inverseViewProjection, this._inverseVP);
-        values.setVector(DecalShaderInit.projectorScreenParams, this._screen);
-        values.setVector(DecalShaderInit.depthParams, this._depthParams);
+        const projectorCommands = camera.decalMode === DecalMode.DBuffer ? this.beforeOpaque : this.afterOpaque;
+        projectorCommands.setShaderDataMatrix(values, DecalShaderInit.inverseViewProjection, this._inverseVP);
+        projectorCommands.setShaderDataVector(values, DecalShaderInit.projectorScreenParams, this._screen);
+        projectorCommands.setShaderDataVector(values, DecalShaderInit.depthParams, this._depthParams);
         if (camera.decalMode === DecalMode.DBuffer) {
             if (!this._dbuffer || this._dbuffer.width !== width || this._dbuffer.height !== height) {
                 this._releaseDBuffer();
@@ -181,16 +182,13 @@ export class DecalRenderPass {
             this.beforeOpaque.setShaderDataTexture(values, DecalShaderInit.depthTexture, depth);
             this.beforeOpaque.setRenderTarget(this._dbuffer, true, false, DecalRenderPass._clear);
             this._draw(this.beforeOpaque, DecalShaderInit.DBUFFER_SUBSHADER);
-            // Camera texture bindings remain present on WebGPU even when the
-            // projector shader does not sample them. Bind only after writing
-            // the DBuffer to avoid attachment/sample feedback in that draw.
-            // WebGPU 即使未在当前 Shader 中采样，也可能保留相机纹理绑定；
-            // 因此写完 DBuffer 后再绑定，避免同次绘制读写同一附件。
             for (let i = 0; i < 3; i++)
-                this.beforeOpaque.setShaderDataTexture(camera._shaderValues, DecalShaderInit.dbufferTextures[i], this._dbuffer.getColorTexture(i));
-            camera._shaderValues.setVector(DecalShaderInit.dbufferScreenParams, this._screen);
-            this.beforeOpaque.setShaderDefine(camera._shaderValues, DecalShaderInit.dbufferDefine, true);
-            this.afterOpaque.setShaderDefine(camera._shaderValues, DecalShaderInit.dbufferDefine, false);
+                this.beforeOpaque.setShaderDataTexture(values, DecalShaderInit.dbufferTextures[i], this._dbuffer.getColorTexture(i));
+            this.beforeOpaque.setShaderDataVector(values, DecalShaderInit.dbufferScreenParams, this._screen);
+            if (!DecalShaderInit.usesSceneMaps) {
+                this.beforeOpaque.setShaderDefine(camera._shaderValues, DecalShaderInit.dbufferDefine, true);
+                this.afterOpaque.setShaderDefine(camera._shaderValues, DecalShaderInit.dbufferDefine, false);
+            }
             this._bindSceneColor(target);
             this._draw(this.afterOpaque, DecalShaderInit.EMISSION_SUBSHADER, true);
         } else {
@@ -273,6 +271,7 @@ export class DecalRenderPass {
     }
     private _unbind(): void {
         this._camera._shaderValues.removeDefine(DecalShaderInit.dbufferDefine);
+        if (DecalShaderInit.usesSceneMaps) return; // Recorded commands clear the scene textures.
         for (const id of DecalShaderInit.dbufferTextures) this._camera._shaderValues.setTexture(id, null);
         this._camera._shaderValues.setTexture(DecalShaderInit.depthTexture, null);
     }
