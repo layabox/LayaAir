@@ -7,6 +7,7 @@ import { Quaternion } from "../../../maths/Quaternion";
 import { Vector3 } from "../../../maths/Vector3";
 import { NativeMemory } from "../../RenderModuleData/RuntimeModuleData/NativeMemory";
 import { LayaXChunkPages, LayaXChunkRow } from "./LayaXChunkPages";
+import { Diag4399 } from "../../../utils/Diag4399";
 
 const enum Property { LocalPosition, LocalRotation, LocalScale, Position, Rotation, LocalEuler, WorldEuler, WorldScale }
 const inverseRotation = new Quaternion();
@@ -357,11 +358,13 @@ export class LayaXTransform3D extends Transform3D {
         }
         const version = this._structureEpoch();
         if (this._boundEpoch !== version) {
+            Diag4399.staleCheck++;
             if (this._rowIdentity && this._rowIdentity.isCurrent()) {
                 this._boundEpoch = version;
                 this._updateEditRows();
                 return;
             }
+            Diag4399.rebind++;
             this._dropViews();
             this._bindViews();
         }
@@ -466,6 +469,7 @@ export class LayaXTransform3D extends Transform3D {
                 if (!node) return world[12 + axis];
             }
         }
+        Diag4399.childPositionFallback++;
         return this._component(Property.Position, axis);
     }
 
@@ -473,6 +477,7 @@ export class LayaXTransform3D extends Transform3D {
         this._checkViewStale();
         if (kind === Property.Position && this._parent) {
             if (this._worldView && !this._hierarchyDirty()) return this._worldView[12 + axis];
+            Diag4399.positionFromParent++;
             const e = this._parent.worldMatrix.elements;
             const p = this._posView;
             if (p) return e[axis] * p[0] + e[axis + 4] * p[1] + e[axis + 8] * p[2] + e[axis + 12];
@@ -712,7 +717,10 @@ export class LayaXTransform3D extends Transform3D {
     get worldMatrix(): Matrix4x4 {
         this._pollHierarchy();
         if (!this._hierarchyDirty() && this._worldView) this._worldMatrix.elements.set(this._worldView);
-        else if (this._parent) Matrix4x4.multiply(this._parent.worldMatrix, this.localMatrix, this._worldMatrix);
+        else if (this._parent) {
+            Diag4399.worldMatrixMultiply++;
+            Matrix4x4.multiply(this._parent.worldMatrix, this.localMatrix, this._worldMatrix);
+        }
         else this.localMatrix.cloneTo(this._worldMatrix);
         this._setTransformFlag(Transform3D.TRANSFORM_WORLDMATRIX, false);
         return this._worldMatrix;
@@ -754,6 +762,7 @@ export class LayaXTransform3D extends Transform3D {
     }
 
     private _worldRotation(): Quaternion {
+        Diag4399.worldRotation++;
         const parent = this._parent;
         if (parent) {
             const rotation = parent instanceof LayaXTransform3D ? parent._worldRotation() : parent.rotation;

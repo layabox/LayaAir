@@ -55,6 +55,7 @@ import { VertexShurikenParticleBillboard } from "./VertexShurikenParticleBillboa
 import { VertexShurikenParticleMesh } from "./VertexShurikenParticleMesh";
 import { LayaGL } from "../../layagl/LayaGL";
 import { StatElement } from "../../layagl/StatisticsContext";
+import { Diag4399 } from "../../utils/Diag4399";
 
 const tempV3 = new Vector3();
 
@@ -2378,7 +2379,10 @@ export class ShurikenParticleSystem extends GeometryElement implements IClone {
                 this.addNewParticlesToVertexBuffer();
             this._drawCounter++;
         }
-        LayaGL.statAgent.recordTimeData(StatElement.T_ShurikenUpdate, performance.now() - t);
+        const diagMs = performance.now() - t;
+        LayaGL.statAgent.recordTimeData(StatElement.T_ShurikenUpdate, diagMs);
+        Diag4399.prepareCount++;
+        Diag4399.prepareMs += diagMs;
 
         if (this._firstActiveElement != this._firstFreeElement)
             return true;

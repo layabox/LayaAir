@@ -27,6 +27,7 @@ import { ShurikenParticleMaterial } from "./ShurikenParticleMaterial";
 import { ShurikenParticleSystem } from "./ShurikenParticleSystem";
 import { VertexShurikenParticleBillboard } from "./VertexShurikenParticleBillboard";
 import { VertexShurikenParticleMesh } from "./VertexShurikenParticleMesh";
+import { Diag4399 } from "../../utils/Diag4399";
 
 
 
@@ -383,6 +384,8 @@ export class ShurikenParticleRenderer extends BaseRender {
      * @internal
      */
     _renderUpdate(context: IRenderContext3D): void {
+        const diagStart = performance.now();
+        Diag4399.cbCount++;
         var particleSystem: ShurikenParticleSystem = this._particleSystem;
         var sv: ShaderData = this._baseRenderNode.shaderData;
         var transform: Transform3D = this.owner.transform;
@@ -392,6 +395,8 @@ export class ShurikenParticleRenderer extends BaseRender {
 
         // Transform-derived uniforms: only recompute when the emitter transform (or sim/scale mode) changed.
         if (this._transformUniformDirty) {
+            const diagDirtyStart = performance.now();
+            Diag4399.cbDirtyCount++;
             let simSpace: number = particleSystem.simulationSpace;
             if (simSpace === 1) { //Local
                 let pos: Vector3 = transform.position;
@@ -435,7 +440,9 @@ export class ShurikenParticleRenderer extends BaseRender {
             }
 
             this._transformUniformDirty = false;
+            Diag4399.cbDirtyMs += performance.now() - diagDirtyStart;
         }
+        Diag4399.cbMs += performance.now() - diagStart;
     }
 
     /**

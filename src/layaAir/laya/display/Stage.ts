@@ -31,6 +31,7 @@ import { TextRenderConfig } from "../webgl/text/TextRenderConfig";
 import { StatElement } from "../layagl/StatisticsContext";
 import { Render } from "../renders/Render";
 import { Profiler } from "../utils/Profiler";
+import { Diag4399 } from "../utils/Diag4399";
 
 /**
  * @en Stage is the root node of the display list. All display objects are shown on the stage. It can be accessed through the Laya.stage singleton.
@@ -746,6 +747,7 @@ export class Stage extends Sprite {
             Timer.callLaters._update(timestamp);
             Profiler.end(profileZone);
             Stat.loopCount++;
+            Diag4399.flush();
             this._runComponents();
 
             profileZone = Profiler.start("stage/update_timers");
@@ -757,6 +759,7 @@ export class Stage extends Sprite {
         Timer.callLaters._update(timestamp);
         Profiler.end(profileZone);
         Stat.loopCount++;
+        Diag4399.flush();
         Render2DProcessor.renderTime += (ILaya.timer?.delta || 0) * 0.001;
 
         profileZone = Profiler.start("stage/start_frame");
