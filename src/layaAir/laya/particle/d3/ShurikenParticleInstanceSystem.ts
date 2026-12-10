@@ -552,11 +552,10 @@ export class ShurikenParticleInstanceSystem extends ShurikenParticleSystem {
      */
     _updateRenderParams(stage: RenderContext3D) {
         //this._instanceBufferState.bind();
-        // instance buffer 每次从 0 更新
-        this.clearRenderParams();
+        // instance buffer 每次从 0 更新；单段范围走替换，未变时驱动可跳过
         if (this._firstActiveElement < this._firstFreeElement) {
             let indexCount = this._firstFreeElement - this._firstActiveElement;
-            this.setDrawElemenParams(this._meshIndexCount, 0);
+            this._replaceDrawElemenParams(this._meshIndexCount, 0);
             this.instanceCount = indexCount;
             //  LayaGL.renderDrawConatext.drawElementsInstanced(MeshTopology.Triangles, this._meshIndexCount, IndexFormat.UInt16, 0, indexCount);
             //  Stat.trianglesFaces += this._meshIndexCount / 3 * indexCount;
@@ -567,7 +566,7 @@ export class ShurikenParticleInstanceSystem extends ShurikenParticleSystem {
             if (this._firstFreeElement > 0) {
                 indexCount += this._firstFreeElement;
             }
-            this.setDrawElemenParams(this._meshIndexCount, 0);
+            this._replaceDrawElemenParams(this._meshIndexCount, 0);
             this.instanceCount = indexCount;
             //LayaGL.renderEngine.getDrawContext().drawElementsInstanced(MeshTopology.Triangles, this._meshIndexCount, IndexFormat.UInt16, 0, indexCount);
             //Stat.trianglesFaces += this._meshIndexCount / 3 * indexCount;

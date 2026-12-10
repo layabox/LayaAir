@@ -94,6 +94,8 @@ export class LayaXRenderElement3D implements IRenderElement3D, IRenderStateListe
 
     get isRender(): boolean { return this._isRender; }
     set isRender(data: boolean) {
+        // 粒子每帧都会写；值未变时不跨界（native 初值同为 true）。
+        if (this._isRender === data) return;
         this._isRender = data;
         if (this._nativeObj) {
             this._nativeObj.setIsRender(data);

@@ -29,6 +29,13 @@ export interface IRenderGeometryElement {
      */
     setDrawElemenParams(count: number, offset: number): void;
     /**
+     * 用一段索引渲染参数替换全部渲染参数，等价于 clearRenderParams 后再 setDrawElemenParams。
+     * 可选实现：驱动可在参数未变时跳过更新，避免每帧作废绘制缓存。
+     * @param count
+     * @param offset
+     */
+    replaceDrawElemenParams?(count: number, offset: number): void;
+    /**
      * 设置间接渲染的Buffer和偏移,此参数只在DrawType为DrawArrayIndirect和DrawElementIndirect中有用
      * @param buffer 
      * @param offset 

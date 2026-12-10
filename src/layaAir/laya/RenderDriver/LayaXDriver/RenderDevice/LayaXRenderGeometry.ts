@@ -24,6 +24,9 @@ export class LayaXRenderGeometry implements IRenderGeometryElement {
     /**@internal */
     drawParams: FastSinglelist<number>;
 
+    /** @internal 当前参数恰为一段由 replaceDrawElemenParams 写入的索引范围 */
+    private _singleElementParams = false;
+
     _nativeObj: any;
 
     /** @internal 共享属性块：C++ 写、JS 读；槽位见 GeoSlot，对应 C++ Props 结构体 */
@@ -44,15 +47,36 @@ export class LayaXRenderGeometry implements IRenderGeometryElement {
     }
 
     setDrawArrayParams(first: number, count: number): void {
+        this._singleElementParams = false;
         this.drawParams.add(first);
         this.drawParams.add(count);
         this._nativeObj.setDrawArrayParams(first, count);
     }
 
     setDrawElemenParams(count: number, offset: number): void {
+        this._singleElementParams = false;
         this.drawParams.add(offset);
         this.drawParams.add(count);
         this._nativeObj.setDrawElementParams(count, offset);
+    }
+
+    replaceDrawElemenParams(count: number, offset: number): void {
+        const params = this.drawParams;
+        // 范围未变时不跨界：clear + set 每次都会让 native 作废绘制缓存。
+        if (this._singleElementParams && params.length === 2
+            && params.elements[0] === offset && params.elements[1] === count)
+            return;
+        params.length = 0;
+        params.add(offset);
+        params.add(count);
+        if (this._nativeObj.replaceDrawElementParams) {
+            this._nativeObj.replaceDrawElementParams(count, offset);
+        } else {
+            // 旧版 native 未导出 replace。
+            this._nativeObj.clearRenderParams();
+            this._nativeObj.setDrawElementParams(count, offset);
+        }
+        this._singleElementParams = true;
     }
 
     destroy(): void {
@@ -60,6 +84,7 @@ export class LayaXRenderGeometry implements IRenderGeometryElement {
     }
 
     clearRenderParams() {
+        this._singleElementParams = false;
         this.drawParams.length = 0;
         this._nativeObj.clearRenderParams();
     }
