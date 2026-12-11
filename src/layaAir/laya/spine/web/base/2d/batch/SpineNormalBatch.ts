@@ -83,6 +83,13 @@ interface BatchBuffer {
     bufferState: any;  // Use bufferState instead of Mesh2D (lower-level concept)
 }
 
+/** 以批次的首个元素为键，缓存合批后的绘制元素。 */
+interface RetainedBatch {
+    element: IRenderElement2D;
+    /** 上次使用该元素时的绘制列表重建序号。 */
+    generation: number;
+}
+
 /**
  * @en SpineNormalBatch - Refactored to use Context pattern to avoid GC.
  * Uses View's dual-buffer architecture for efficient batching.
@@ -103,6 +110,9 @@ export class SpineNormalBatch implements IBatch2DProvider {
      * @zh 每个批次的最大顶点数（Uint16 索引限制）
      */
     private static readonly MAX_VERTICES_PER_BATCH = 65535;
+
+    /** 缓存元素连续未使用时，最多保留的绘制列表重建次数。 */
+    private static readonly RETAIN_GENERATIONS = 2;
 
     /**
      * @en Static pool for reusable batch elements (like WebGraphicsBatch._pool)
@@ -160,6 +170,14 @@ export class SpineNormalBatch implements IBatch2DProvider {
      */
     private _merged: IRenderElement2D[] = [];
     private _mergedCount: number = 0;
+
+    /**
+     * WebGPU 重建绘制列表时，按批次首元素复用绘制元素及其驱动缓存。
+     * 几何数据仍使用当前批次的缓冲区。
+     */
+    private readonly _retained: Map<IRenderElement2D, RetainedBatch> =
+        LayaGL.renderEngine.isWebGPU ? new Map() : null;
+    private _generation: number = 0;
 
     /**
      * @en Batch render elements according to IBatch2DProvider interface
@@ -303,8 +321,13 @@ export class SpineNormalBatch implements IBatch2DProvider {
 
         let firstElement = elementArray[batchStart];
 
-        let batchElement = SpineNormalBatch._pool.take();
-        this._merged[this._mergedCount++] = batchElement;
+        let batchElement: IRenderElement2D;
+        if (this._retained) {
+            batchElement = this._takeRetained(firstElement);
+        } else {
+            batchElement = SpineNormalBatch._pool.take();
+            this._merged[this._mergedCount++] = batchElement;
+        }
 
         let geometry = batchElement.geometry;
         geometry.bufferState = batchBuffer.bufferState;
@@ -315,12 +338,37 @@ export class SpineNormalBatch implements IBatch2DProvider {
         batchElement.materialShaderData = firstElement.materialShaderData;
         batchElement.value2DShaderData = firstElement.value2DShaderData;
         batchElement.renderStateIsBySprite = firstElement.renderStateIsBySprite;
-        batchElement.nodeCommonMap = firstElement.nodeCommonMap;
+        // 给 nodeCommonMap 赋值会触发 WebGPU 重建节点绑定，名称和顺序都相同时跳过赋值。
+        if (!this._retained || !this._isSameCommonMap(batchElement.nodeCommonMap, firstElement.nodeCommonMap))
+            batchElement.nodeCommonMap = firstElement.nodeCommonMap;
         // The render backend resolves Area2D camera shader data through the owner.
         batchElement.owner = firstElement.owner;
         batchElement.stencilClipState = firstElement.stencilClipState;
 
         list.add(batchElement);
+    }
+
+    /** 按批次首元素获取绘制元素，复用前先清除上次的绘制范围。 */
+    private _takeRetained(head: IRenderElement2D): IRenderElement2D {
+        let retained = this._retained.get(head);
+        if (retained) {
+            retained.element.geometry.clearRenderParams();
+        } else {
+            retained = { element: SpineNormalBatch._pool.take(), generation: 0 };
+            this._retained.set(head, retained);
+        }
+        retained.generation = this._generation;
+        return retained.element;
+    }
+
+    private _isSameCommonMap(left: string[], right: string[]): boolean {
+        if (!left || !right || left.length !== right.length)
+            return false;
+        for (let i = 0; i < left.length; i++) {
+            if (left[i] !== right[i])
+                return false;
+        }
+        return true;
     }
 
     /**
@@ -382,6 +430,30 @@ export class SpineNormalBatch implements IBatch2DProvider {
             SpineNormalBatch._pool.recover(this._merged[i]);
         }
         this._mergedCount = 0;
+
+        if (this._retained) {
+            // 批次可能暂时消失，只回收超过保留期限仍未使用的绘制元素。
+            this._generation++;
+            for (let [head, retained] of this._retained) {
+                if (this._generation - retained.generation > SpineNormalBatch.RETAIN_GENERATIONS) {
+                    this._retained.delete(head);
+                    SpineNormalBatch._pool.recover(retained.element);
+                }
+            }
+        }
+    }
+
+    /**
+     * @zh 回收所有缓存的绘制元素。调用方必须同时丢弃引用这些元素的绘制列表。
+     * @returns 实际回收了至少一个绘制元素时返回 true。
+     */
+    clearRenderElementCache(): boolean {
+        if (!this._retained || this._retained.size === 0)
+            return false;
+        for (let retained of this._retained.values())
+            SpineNormalBatch._pool.recover(retained.element);
+        this._retained.clear();
+        return true;
     }
 
     /**
@@ -389,6 +461,7 @@ export class SpineNormalBatch implements IBatch2DProvider {
      * @zh 销毁批处理提供者并清理资源
      */
     destroy(): void {
+        this.clearRenderElementCache();
         for (let batchBuffer of this._batchBufferPool) {
             batchBuffer.wholeBuffer.destroy();
             batchBuffer.bufferState.destroy();

@@ -30,10 +30,6 @@ const batchBufferStates = new Set<Map<IVertexBuffer, IBufferState>>();
 const TEXTURE_VARIANT_TYPE_MASK = ShaderDefines2D.DEFINE_BIT_GAMMATEXTURE
     | ShaderDefines2D.DEFINE_BIT_USE_TEX_ARRAY;
 
-type RenderEngineWebGLProbe = {
-    gl?: unknown;
-};
-
 /**
  * @internal
  */
@@ -76,6 +72,36 @@ class BatchBuffer {
             }
         }
         return geometry;
+    }
+
+
+    // 将可合批图元的索引按绘制顺序连续写入共享缓冲区，整批只设置一次绘制范围。
+    appendRange(elements: IPrimitiveRenderElement2D[], start: number, end: number, order: Int16Array | undefined, target: IRenderGeometryElement): boolean {
+        const head = elements[order ? order[start] : start]._graphicsBatchEntry as WebGraphicsBatchEntry;
+        if (!head)
+            return false;
+        const vertexBuffer = head.vertexBuffer;
+        let count = 0;
+        for (let i = start; i <= end; i++) {
+            const element = elements[order ? order[i] : i];
+            const entry = element._graphicsBatchEntry as WebGraphicsBatchEntry;
+            if (element._index == null || !entry || entry.vertexBuffer !== vertexBuffer)
+                return false;
+            count += entry.sourceIndexView.length;
+        }
+        const offset = this.indexCount;
+        this.indexCount += count;
+        this.updateBufLength();
+        for (let i = start; i <= end; i++) {
+            const entry = elements[order ? order[i] : i]._graphicsBatchEntry as WebGraphicsBatchEntry;
+            this.wholeBuffer.appendIndexData(entry.sourceIndexView._getData(), null);
+        }
+        const state = this.bindBuffer(vertexBuffer);
+        if (target.bufferState !== state)
+            target.bufferState = state;
+        target.setDrawElemenParams(count, offset * GraphicsDefines.GRAPHICS_INDEX_BYTE_SIZE);
+        WebRender2DPass.setBuffer(this.wholeBuffer);
+        return true;
     }
 
     updateBufLength(): void {
@@ -369,13 +395,8 @@ export class WebGraphicsBatch implements IBatch2DProvider {
         this._buffer = new BatchBuffer();
         this._merged = [];
 
-        let isWebgl = !!(LayaGL.renderEngine as unknown as RenderEngineWebGLProbe).gl;
-        this._retainElements = !isWebgl;
-        if (isWebgl) {
-            this._context = new WebGLBatchContext();
-        } else {
-            this._context = new WebGPUBatchContext();
-        }
+        this._retainElements = LayaGL.renderEngine.isWebGPU === true;
+        this._context = this._retainElements ? new WebGPUBatchContext() : new WebGLBatchContext();
     }
 
     reset() {
@@ -689,6 +710,8 @@ export class WebGraphicsBatch implements IBatch2DProvider {
         let batchedGeometry = staticBatchRenderElement.geometry;
         if (this._retainElements)
             batchedGeometry.clearRenderParams();
+        if (this._retainElements && this._buffer.appendRange(elementArray, start, end, indice, batchedGeometry))
+            return staticBatchRenderElement;
         let currentOffset = 0;
         let currentCount = 0;
         let isFirst = true;

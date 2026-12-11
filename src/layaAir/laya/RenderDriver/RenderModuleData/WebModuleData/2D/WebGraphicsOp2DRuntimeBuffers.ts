@@ -259,6 +259,7 @@ export class WebGraphicsOpVIStore {
     private _indexBufferLength: number = 0;
     private _indexBufferMaxLength: number = 0;
     private _canVertexBlockCount: number = 0;
+    private readonly _maxVertexBlocks: number;
     private _vertexBlockLength: number = GRAPHICS_INFO_VERTEX_BLOCK_SIZE * GraphicsDefines.stride;
 
     get bufferState(): IBufferState {
@@ -282,6 +283,9 @@ export class WebGraphicsOpVIStore {
     }
 
     constructor(blockCount: number) {
+        this._maxVertexBlocks = LayaGL.renderEngine.isWebGPU
+            ? Math.max(blockCount, 16384 / GRAPHICS_INFO_VERTEX_BLOCK_SIZE)
+            : blockCount;
         this._vertexBuffer = LayaGL.renderDeviceFactory.createVertexBuffer(BufferUsage.Dynamic);
         this._wholeVertex = new Web2DGraphicsVertexBuffer();
         this._wholeVertex.buffer = this._vertexBuffer;
@@ -302,8 +306,18 @@ export class WebGraphicsOpVIStore {
     checkVertexInto(vertexCount: number, vertexViews: Web2DGraphic2DVertexDataView[], vertexBlocks: number[]): boolean {
         let requiredBlocks = Math.ceil(vertexCount / GRAPHICS_INFO_VERTEX_BLOCK_SIZE);
         let availableNewBlocks = this._canVertexBlockCount - this._vertexViews.length;
-        if (requiredBlocks > this._vertexFreeBlocks.length + availableNewBlocks)
-            return false;
+        const missingBlocks = requiredBlocks - this._vertexFreeBlocks.length - availableNewBlocks;
+        if (missingBlocks > 0) {
+            const requiredCapacity = this._canVertexBlockCount + missingBlocks;
+            if (requiredCapacity > this._maxVertexBlocks)
+                return false;
+            const capacity = Math.min(this._maxVertexBlocks, Math.max(requiredCapacity, this._canVertexBlockCount * 2));
+            this._resizeVertexBuffer(capacity);
+            // 扩容后立即将已有视图指向新数组，避免后续顶点数据写入旧数组。
+            for (const view of this._vertexViews)
+                view._updateView(this._wholeVertex._dataView);
+            WebRender2DPass.setBuffer(this._wholeVertex);
+        }
 
         vertexBlocks.length = 0;
         vertexViews.length = 0;

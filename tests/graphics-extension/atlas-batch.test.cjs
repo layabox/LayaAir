@@ -9,7 +9,7 @@ const filename = process.env.ENGINE_BATCH_SOURCE || path.resolve(__dirname,
 const defs = {DEFINE_BIT_GAMMATEXTURE: 128, DEFINE_BIT_USE_TEX_ARRAY: 2048,
     DEFINE_BIT_FILLTEXTURE: 64, TYPEKEY_CUSTOM_MATERIAL: 16};
 const exportsObject = {};
-const engine = {gl: {}};
+const engine = {isWebGPU: false};
 // Isolate GPU allocation; exercise the production batch contexts and reorder loop.
 const mocks = {LayaGL: {renderEngine: engine, renderDeviceFactory: {createIndexBuffer() {return {};}}},
     Pool: {createPool2() {return {};}}, BufferUsage: {Dynamic: 0}, GraphicsDefines: {},
@@ -27,8 +27,9 @@ function element(id, textureKey, x, y, width, height, variant = 0) {
             rect: {x, y, width, height}, getClipInfo() {return clip;}}};
 }
 function createBatch(webgl) {
-    engine.gl = webgl ? {} : null;
+    engine.isWebGPU = !webgl;
     const batch = new exportsObject.WebGraphicsBatch();
+    assert.equal(batch._retainElements, !webgl);
     const isCompatible = batch._context.isCompatible;
     batch.compatibilityChecks = 0;
     batch._context.isCompatible = function(element) {

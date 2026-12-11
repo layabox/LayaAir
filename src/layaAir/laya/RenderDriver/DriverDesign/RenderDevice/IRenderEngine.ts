@@ -6,6 +6,8 @@ import { ITextureContext } from "./ITextureContext";
 import { InternalTexture } from "./InternalTexture";
 
 export interface IRenderEngine {
+    /** @internal 仅 WebGPU 后端声明为 true，其他后端默认关闭 WebGPU 专用路径。 */
+    readonly isWebGPU?: boolean;
     _context: any;
     /**@internal */
     _isShaderDebugMode: boolean;

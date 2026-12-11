@@ -10,7 +10,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '../../src/layaAir/laya');
 const web = 'RenderDriver/RenderModuleData/WebModuleData/';
 const shader = {};
-const engine = {_texGammaDefine: {}, _framePassCount: 0};
+const engine = {isWebGPU: true, _texGammaDefine: {}, _framePassCount: 0};
 let nowMs = 0;
 const shared = {
     Shader2D: {graphicsShader: {getSubShaderAt: () => shader}},
@@ -46,6 +46,175 @@ const {WebGraphicsBatch, WebGraphicsRenderUnit, WebGraphicsRenderUnitPool, WebGP
 // Give the standard texture uniforms distinct slots as the engine initializer does.
 Object.assign(defs, {UNIFORM_SPRITETEXTURE: 1, UNIFORM_SPRITETEXTURE_ARRAY: 2, UNIFORM_TEXRANGE: 3});
 const buffer = {};
+// 合批、缓冲区和视图使用引擎的实际实现，只模拟 GPU 对象。
+function spineFixture(backend) {
+    const resource = () => ({destroy() { this.destroyed = true; }, setData() {}, setDataLength() {}, _setIndexDataLength() {}});
+    const dirty = new Set();
+    const local = {
+        ...shared, SpineConst: {VERTEX_TWOCOLOR: 8, NORMAL_VERTEX_LENGTH: 64}, SpineShaderInit: {},
+        WebRender2DPass: {setBuffer: b => dirty.add(b)},
+        LayaGL: {
+            renderEngine: backend === 'webgpu' ? {isWebGPU: true} : backend === 'webgl' ? {gl: {}} : {getDevice() {}},
+            renderDeviceFactory: {
+                createVertexBuffer: resource, createIndexBuffer: resource,
+                createBufferState: () => ({...resource(), applyState() {}}),
+                createRenderGeometryElement: geometry
+            },
+            render2DRenderPassFactory: {createRenderElement2D: () => {
+                // 统计会触发后端重建绘制元素缓存的赋值次数。
+                const values = {}, element = {rebuilds: 0};
+                for (const key of ['materialShaderData', 'subShader', 'value2DShaderData']) {
+                    Object.defineProperty(element, key, {
+                        get: () => values[key],
+                        set(value) { if (values[key] !== value) { values[key] = value; element.rebuilds++; } }
+                    });
+                }
+                Object.defineProperty(element, 'nodeCommonMap', {
+                    get: () => values.names,
+                    set(names) { values.names = [...names]; element.rebuilds++; }
+                });
+                return element;
+            }}
+        }
+    };
+    load('RenderEngine/RenderEnum/IndexFormat', local);
+    for (const name of ['SpineWholeBuffer', 'SpineBufferDataView', 'SpineNormalBatch'])
+        load('spine/web/base/2d/batch/' + name, local);
+    const provider = new local.SpineNormalBatch();
+
+    function element(binding) {
+        const view = new local.SpineBufferView(32, 6);
+        Object.assign(view, {vertexCount: 4, vertexBufferLength: 32, indexCount: 6, indexBufferLength: 6, geometry: geometry()});
+        const normalUpdater = {getViewForGeometry: value => value === view.geometry ? view : undefined};
+        return {
+            owner: {renderDataHandler: {normalUpdater}, globalRenderData: null}, subShader: shader, value2DShaderData: {},
+            renderStateIsBySprite: true, stencilClipState: null, nodeCommonMap: ['Sprite2D'],
+            geometry: Object.assign(view.geometry, {indexFormat: 0}), view, ...binding
+        };
+    }
+    // 此处共用材质的元素会合并成一个批次。
+    const group = (count = 2) => {
+        const binding = {materialShaderData: {}};
+        return Array.from({length: count}, () => element(binding));
+    };
+    function frame(groups) {
+        provider.reset();
+        const elements = groups.flat(), output = [];
+        if (elements.length)
+            provider.batch({elements, add: e => output.push(e)}, 0, elements.length - 1);
+        for (const buffer of dirty) buffer._upload();
+        dirty.clear();
+        return output;
+    }
+    return {provider, group, frame};
+}
+
+/** 将各个绘制范围按 [偏移量, 索引数] 的顺序展开为一维数组。 */
+function drawRanges(element) {
+    return Array.from(element.geometry.drawParams.elements).slice(0, element.geometry.drawParams.length);
+}
+
+test('every WebGPU Spine batch keeps its output element, however many a frame draws', () => {
+    for (const count of [1, 2, 3, 4, 5, 8]) {
+        const {provider, group, frame} = spineFixture('webgpu');
+        const groups = Array.from({length: count}, () => group());
+        const first = frame(groups), rebuilds = first.map(e => e.rebuilds);
+        assert.equal(new Set(first).size, count);
+        let previous = first.map(e => e.geometry.bufferState);
+        for (let i = 0; i < 8; i++) {
+            const output = frame(groups);
+            const buffers = output.map(e => e.geometry.bufferState);
+            assert.deepEqual(output.map(e => first.indexOf(e)), first.map((_, k) => k), `${count} batches`);
+            assert.deepEqual(output.map(e => e.rebuilds), rebuilds, `${count} batches`);
+            assert.equal(new Set(buffers).size, count, 'each batch draws from a buffer of its own');
+            buffers.forEach(b => assert.equal(previous.includes(b), false, 'a buffer still holding views is not reused'));
+            output.forEach(e => assert.deepEqual(drawRanges(e), [0, 12]));
+            previous = buffers;
+        }
+        provider.destroy();
+    }
+});
+
+for (const backend of ['webgl', 'other']) test(`${backend} recycles Spine outputs on reset`, () => {
+    const {provider, group, frame} = spineFixture(backend);
+    const pair = group(), [out] = frame([pair]), rebuilds = out.rebuilds;
+    provider.reset();
+    assert.equal(out.owner, null);
+    assert.equal(out.value2DShaderData, null);
+    assert.equal(out.geometry.bufferState, null);
+    assert.equal(provider.clearRenderElementCache(), false);
+    assert.equal(frame([pair])[0], out);
+    assert.ok(out.rebuilds > rebuilds);
+    assert.deepEqual(drawRanges(out), [0, 12]);
+    provider.destroy();
+    assert.equal(out.owner, null);
+});
+
+test('Spine output elements survive batches that appear, disappear or change order', () => {
+    const {provider, group, frame} = spineFixture('webgpu');
+    const [a, b, c, d] = Array.from({length: 4}, () => group());
+    const [A, B, C] = frame([a, b, c]);
+    const rebuilds = [A, B, C].map(e => e.rebuilds);
+    assert.deepEqual(frame([c, a, b]), [C, A, B]);
+    const [, D] = frame([a, d, b, c]);
+    assert.deepEqual(frame([a, d, b, c]), [A, D, B, C]);
+    assert.deepEqual(frame([a, c]), [A, C]);
+    assert.deepEqual(frame([b, a, c]), [B, A, C]);
+    assert.deepEqual([A, B, C].map(e => e.rebuilds), rebuilds);
+    provider.destroy();
+});
+
+test('a Spine batch picks up changed geometry and every changed binding', () => {
+    const {provider, group, frame} = spineFixture('webgpu');
+    const pair = group(), [out] = frame([pair]);
+    pair[1].view.indexCount = pair[1].view.indexBufferLength = 4;
+    assert.deepEqual(drawRanges(frame([pair])[0]), [0, 10]);
+
+    const changes = {
+        materialShaderData: {}, subShader: {}, value2DShaderData: {}, renderStateIsBySprite: false, stencilClipState: {enabled: true},
+        owner: {...pair[0].owner}, nodeCommonMap: ['Sprite2D', 'Extra']
+    };
+    for (const [key, value] of Object.entries(changes)) {
+        if (key === 'owner') pair[0].owner = value;
+        else pair.forEach(e => { e[key] = value; });
+        assert.deepEqual(frame([pair]), [out]);
+        assert.deepEqual(out[key], value, key);
+    }
+    // 直接修改原数组中的名称，验证引用不变时也能识别绑定变化。
+    const rebuilds = out.rebuilds;
+    frame([pair]);
+    assert.equal(out.rebuilds, rebuilds);
+    pair[0].nodeCommonMap.push('Third');
+    frame([pair]);
+    assert.deepEqual(out.nodeCommonMap, ['Sprite2D', 'Extra', 'Third']);
+    pair.forEach(e => { e.stencilClipState = null; });
+    assert.equal(frame([pair])[0].stencilClipState, null);
+    provider.destroy();
+});
+
+test('Spine output elements release their references once unused, cleared or destroyed', () => {
+    const {provider, group, frame} = spineFixture('webgpu');
+    const released = element => element.owner === null && element.value2DShaderData === null
+        && element.materialShaderData === null && element.geometry.bufferState === null;
+    const gone = group(), kept = group();
+    const [unused] = frame([gone, kept]);
+    for (let i = 0; i < 2; i++) {
+        frame([kept]);
+        assert.equal(released(unused), false);
+    }
+    const [live] = frame([kept]);
+    assert.equal(released(unused), true);
+    assert.equal(released(live), false);
+
+    assert.equal(provider.clearRenderElementCache(), true);
+    assert.equal(released(live), true);
+    assert.equal(provider.clearRenderElementCache(), false);
+    const [last] = frame([kept]);
+    assert.deepEqual(drawRanges(last), [0, 12]);
+    provider.destroy();
+    assert.equal(released(last), true);
+});
+
 function geometry(offset = 0) {
     const drawParams = new shared.FastSinglelist();
     const result = {
@@ -374,8 +543,18 @@ test('submitting a destroyed standard texture uses a temporary element until the
     assert.equal(next.refs, 0);
 });
 
+test('只有显式声明 WebGPU 的后端才启用 Graphics 复用和连续索引合批', () => {
+    for (const backend of [{getDevice() {}}, {isWebGPU: false}, {isWebGPU: true, gl: {}}]) {
+        const local = {...shared, LayaGL: {...shared.LayaGL, renderEngine: backend}};
+        load(web + '2D/WebGraphicsBatch', local);
+        const batch = new local.WebGraphicsBatch();
+        assert.equal(batch._retainElements, backend.isWebGPU === true);
+        batch.destroy();
+    }
+});
+
 test('WebGL keeps its borrowed primitive and returns the wrapper to the pool', () => {
-    engine.gl = {};
+    engine.isWebGPU = false;
     try {
         const provider = new WebGraphicsBatch(), owner = makeOwner(), image = texture();
         const pair = [source(owner, image), source(owner, image)];
@@ -388,7 +567,7 @@ test('WebGL keeps its borrowed primitive and returns the wrapper to the pool', (
         for (const item of pair) item.primitiveShaderData.destroy();
         assert.equal(image.refs, 0);
     } finally {
-        delete engine.gl;
+        engine.isWebGPU = true;
     }
 });
 
@@ -397,6 +576,133 @@ function loadReleaseAPI() {
     for (const name of ['utils/Delegate', 'layagl/LayaGL', '../Laya']) load(name, local);
     return local;
 }
+
+test('WebGPU layout keys assign texture mask bits in shader binding order', () => {
+    const local = {...shared, LayaGL: {renderDeviceFactory: {
+        createGlobalUniformMap: () => ({_textureExits: 1, _textureCount: 1})
+    }}};
+    load('RenderDriver/WebGPUDriver/RenderDevice/WebGPUBindGroupCache', local);
+    const cache = new local.WebGPUBindGroupCache();
+    const state = (name, bit) => ({textureStatesMap: new Map([[name, bit]])});
+    const blocks = [['Sprite2DGlobal', state('Sprite2DGlobal', 1)], ['Sprite2DGraphics', state('Sprite2DGraphics', 0)]];
+    const layout = blocks => cache.getLayoutInfo([], null, new Map(blocks), [], 1);
+    const first = layout(blocks);
+    assert.equal(layout([...blocks].reverse()), first);
+    assert.notEqual(layout([['Sprite2DGlobal', state('Sprite2DGlobal', 0)], blocks[1]]), first);
+});
+
+test('WebGPU 3D shaders compile additional blocks in layout order', () => {
+    const local = {...shared, WebBaseRenderNode: class {}};
+    load('RenderDriver/WebGPUDriver/3DRenderPass/WebGPUBaseRenderNode', local);
+    const data = {addBindGroupChangeFlag() {}, _defineDatas: {addChangeFlagInfo() {}}};
+    const node = new local.WebGPUBaseRenderNode();
+    const blocks = new Map([['Second', data], ['First', data]]);
+    node.additionShaderData = blocks;
+    assert.deepEqual(Array.from(node._additionShaderDataKeys), ['First', 'Second']);
+    assert.deepEqual(Array.from(blocks.keys()), ['Second', 'First']);
+});
+
+test('growing a WebGPU graphics store keeps live vertex views writable before the next upload', () => {
+    const vertexBuffer = {setDataLength() {}, setData(data) { this.upload = new Float32Array(data).slice(); }};
+    const local = {
+        ...shared, GraphicsDefines: {...shared.GraphicsDefines, stride: 1}, GRAPHICS_INFO_INDEX_BLOCK_SIZE: 256,
+        LayaGL: {renderEngine: {isWebGPU: true}, renderDeviceFactory: {
+            createVertexBuffer: () => vertexBuffer, createIndexBuffer: () => ({_setIndexDataLength() {}}),
+            createBufferState: () => ({applyState() {}})
+        }},
+        WebRender2DPass: {setBuffer() {}}
+    };
+    for (const source of ['Web2DGraphic2DBufferDataView', 'Web2DGraphic2DBuffer', 'WebGraphicsOp2DRuntimeBuffers'])
+        load(web + '2D/' + source, local);
+    const store = new local.WebGraphicsOpVIStore(1);
+    const oldViews = [], newViews = [], oldBlocks = [];
+    assert.ok(store.checkVertexInto(1, oldViews, oldBlocks));
+    const oldBacking = oldViews[0]._getData();
+    oldBacking[0] = 17;
+    assert.ok(store.checkVertexInto(1, newViews, []));
+    assert.notEqual(oldViews[0]._getData().buffer, oldBacking.buffer);
+    assert.equal(oldViews[0]._getData()[0], 17);
+    oldViews[0]._getData()[0] = 27;
+    newViews[0]._getData()[0] = 32;
+    store._wholeVertex._upload();
+    assert.equal(vertexBuffer.upload[0], 27);
+    assert.equal(vertexBuffer.upload[local.GRAPHICS_INFO_VERTEX_BLOCK_SIZE], 32);
+    assert.equal(store.checkVertexInto(16385, [], []), false);
+    store.releaseVertexBlocks(oldBlocks);
+    assert.ok(store.checkVertexInto(1, newViews, []));
+    assert.equal(newViews[0], oldViews[0]);
+
+    // WebGPU 的默认顶点页用满后才扩容，WebGL 保持原有页容量。
+    const slots = 4096 / local.GRAPHICS_INFO_VERTEX_BLOCK_SIZE;
+    const capacities = [];
+    vertexBuffer.setDataLength = bytes => capacities.push(bytes / Float32Array.BYTES_PER_ELEMENT);
+    const gpu = new local.WebGraphicsOpVIStore(slots);
+    for (const n of [4096, 1, 4096, 8192 - local.GRAPHICS_INFO_VERTEX_BLOCK_SIZE])
+        assert.equal(gpu.checkVertexInto(n, [], []), true);
+    assert.equal(gpu.checkVertexInto(1, [], []), false);
+    assert.deepEqual(capacities, [4096, 8192, 16384]);
+    // 其他后端即使提供 getDevice，也不能开启 WebGPU 的顶点扩容。
+    for (const backend of [{gl: {}}, {getDevice() {}}]) {
+        capacities.length = 0;
+        local.LayaGL.renderEngine = backend;
+        const fixed = new local.WebGraphicsOpVIStore(slots);
+        assert.equal(fixed.checkVertexInto(4096, [], []), true);
+        assert.equal(fixed.checkVertexInto(1, [], []), false);
+        assert.deepEqual(capacities, [4096]);
+    }
+});
+
+test('WebGPU bone uniform copies preserve bytes, padding, aliases and dirty marks', () => {
+    const local = {...shared};
+    const dir = 'RenderDriver/DriverDesign/RenderDevice/UniformBufferManager/';
+    load(dir + 'UniformBufferWriter', local);
+    load(dir + 'UniformBufferBlock', local);
+    load('RenderDriver/WebGPUDriver/RenderDevice/WebGPUUniform/WebGPUSubUniformBuffer', local);
+    const writer = local.UniformBufferWriter.prototype;
+    const gpu = local.WebGPUSubUniformBuffer.prototype;
+    for (const [size, stride] of [[4, 4], [3, 4]]) {
+        for (const length of [0, 3, 12, 19]) {
+            for (const aliases of [false, true]) {
+                function run(impl) {
+                    const data = Float32Array.from({length: 32}, (_, i) => i + 0.25);
+                    const src = aliases ? data.subarray(0, length) : Float32Array.from({length}, (_, i) => -i - 0.5);
+                    const u = {size, alignStride: stride, arrayLength: 3, view: data.subarray(4, 4 + 3 * stride)};
+                    let dirty = 0;
+                    impl._writeArrayBuffer.call({_dirty() { dirty++; }}, u, src);
+                    assert.equal(dirty, 1);
+                    return new Uint8Array(data.buffer);
+                }
+                assert.deepEqual(run(gpu), run(writer));
+            }
+        }
+    }
+});
+
+test('a packed index range preserves draw order and rejects mixed buffers before appending', () => {
+    const uploads = [], indices = [];
+    const local = {...shared, WebRender2DPass: {setBuffer: value => uploads.push(value)}};
+    load(web + '2D/WebGraphicsBatch', local);
+    const writer = new local.WebGraphicsBatch()._buffer;
+    writer.maxIndexCount = 100;
+    writer.indexCount = 6;
+    writer.wholeBuffer.appendIndexData = data => indices.push(...data);
+    writer.bindBuffer = vb => vb;
+    const element = (vb, data) => ({_index: 0, _graphicsBatchEntry: {
+        vertexBuffer: vb, sourceIndexView: {length: data.length, _getData: () => data}
+    }});
+    const source = [element(buffer, [7, 8, 9]), element(buffer, [1, 2, 3])];
+    const target = geometry();
+    target.clearRenderParams();
+    assert.equal(writer.appendRange(source, 0, 1, Int16Array.of(1, 0), target), true);
+    assert.deepEqual(indices, [1, 2, 3, 7, 8, 9]);
+    assert.deepEqual(Array.from(target.drawParams.elements).slice(0, 2), [12, 6]);
+    assert.equal(uploads.length, 1);
+    source[1]._graphicsBatchEntry.vertexBuffer = {};
+    assert.equal(writer.appendRange(source, 0, 1, undefined, target), false);
+    assert.equal(writer.indexCount, 12);
+    assert.equal(indices.length, 6);
+    assert.equal(uploads.length, 1);
+});
 
 test('public cleanup coalesces requests and runs deferred handlers after all subscribers', async () => {
     const {LayaGL, releaseUnusedRenderResources} = loadReleaseAPI();
@@ -415,7 +721,7 @@ test('public cleanup coalesces requests and runs deferred handlers after all sub
     assert.deepEqual(calls, ['buffers', 'cache', 'cache']);
 });
 
-test('2D graphics buffer stores shrink only on request and keep partially occupied stores drawable', async () => {
+for (const isWebGPU of [false, true]) test(`${isWebGPU ? 'WebGPU' : 'WebGL'} 仅按请求释放空闲顶点页，保留仍在使用的页`, async () => {
     function resource() {
         return {
             writes: 0, destroyed: false,
@@ -433,7 +739,7 @@ test('2D graphics buffer stores shrink only on request and keep partially occupi
         ...shared,
         GraphicsDefines: {...shared.GraphicsDefines, stride: 16, GRAPHICS_MAX_VERTEX: 65536, GRAPHICS_INDEX_ARRAY_TYPE: Uint16Array},
         GRAPHICS_INFO_INDEX_BLOCK_SIZE: 1024,
-        LayaGL: {...shared.LayaGL, onReleaseUnusedRenderResources: releaseApi.LayaGL.onReleaseUnusedRenderResources, renderDeviceFactory: {
+        LayaGL: {...shared.LayaGL, renderEngine: {...engine, isWebGPU}, onReleaseUnusedRenderResources: releaseApi.LayaGL.onReleaseUnusedRenderResources, renderDeviceFactory: {
             createBufferState: resource, createVertexBuffer: resource, createIndexBuffer: resource,
             createShaderData: () => ({...resource(), setTexture() {}, getVector() { return null; }}), createRenderGeometryElement: geometry
         }},
@@ -462,7 +768,9 @@ test('2D graphics buffer stores shrink only on request and keep partially occupi
     const neverUploaded = create(1024);
     assert.equal(neverUploaded.viStore, activeStore);
     const idle = Array.from({length: 16}, () => create(4096));
-    const retired = idle[0];
+    // WebGPU 扩容后，前几个空闲单元可能与仍在绘制的单元共用同一页。
+    const retired = idle.find(unit => unit.viStore !== activeStore);
+    assert.ok(retired);
     const retiredVertex = retired.vertexViews[0].owner, retiredIndex = retired.sourceIndexView.owner.buffer;
     const vb = retiredVertex.buffer, liveVB = active.vertexViews[0].owner.buffer;
     // Each pass creates its own binding for the same vertex buffer.
@@ -485,7 +793,7 @@ test('2D graphics buffer stores shrink only on request and keep partially occupi
     try {
         nowMs = 60000;
         manager.apply(null, nowMs);
-        assert.equal(stores.getStats({}).storeCount, 17, 'ordinary maintenance keeps every store');
+        assert.equal(stores.getStats({}).storeCount, isWebGPU ? 5 : 17, 'ordinary maintenance keeps every store');
         assert.equal(vb.destroyed, false);
         await releaseApi.releaseUnusedRenderResources();
         assert.equal(stores.getStats({}).storeCount, 1);
