@@ -1,4 +1,5 @@
 import { Shader3D } from "../../../../RenderEngine/RenderShader/Shader3D";
+import { SubShader } from "../../../../RenderEngine/RenderShader/SubShader";
 import { BaseTexture } from "../../../../resource/BaseTexture";
 import { Stat } from "../../../../utils/Stat";
 import { RenderContext3D } from "../RenderContext3D";
@@ -68,7 +69,7 @@ export class BlitScreenQuadCMD extends Command {
     private _offsetScale: Vector4 = new Vector4();
     private _shader: Shader3D = null;
     private _shaderData: ShaderData = null;
-    private _internalShaderData: ShaderData = null;
+    private _internalShaderData: Map<SubShader, ShaderData> = null;
     private _subShader: number = 0;
     private _renderElement: RenderElement;
     private _transform3D: Transform3D;
@@ -121,10 +122,17 @@ export class BlitScreenQuadCMD extends Command {
         if (value) {
             this._shaderData = value
         } else {
+            // Pooled blits can alternate between shaders with distinct material layouts.
+            const key = (this._shader || Command._screenShader).getSubShaderAt(this._subShader);
             if (!this._internalShaderData)
-                this._internalShaderData = LayaGL.renderDeviceFactory.createShaderData();
-            this._internalShaderData.clearData();
-            this._shaderData = this._internalShaderData;
+                this._internalShaderData = new Map();
+            let data = this._internalShaderData.get(key);
+            if (!data) {
+                data = LayaGL.renderDeviceFactory.createShaderData();
+                this._internalShaderData.set(key, data);
+            }
+            data.clearData();
+            this._shaderData = data;
         }
         this._renderElement._renderElementOBJ.materialShaderData = this._shaderData;
     }
@@ -224,7 +232,7 @@ export class BlitScreenQuadCMD extends Command {
         this._shader = null;
         this._shaderData = null;
         if (this._internalShaderData)
-            this._internalShaderData.destroy();
+            this._internalShaderData.forEach(data => data.destroy());
         this._internalShaderData = null;
         this._renderElement.destroy();
     }
