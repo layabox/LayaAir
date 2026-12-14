@@ -265,6 +265,32 @@ export class Animator2DBase extends Component {
         return ret;
     }
 
+    /** @internal */
+    protected _getNormalizedTimeByFrame(animatorState: AnimatorState2D, frame: number): number {
+        const clip = animatorState._clip!;
+        const normalizedTime = Math.min(frame / (clip._duration * clip._frameRate), 1);
+        if (!Number.isInteger(frame) || !(normalizedTime > 0 && normalizedTime < 1))
+            return normalizedTime;
+
+        const clipRange = animatorState.clipEnd - animatorState.clipStart;
+        const duration = clip._duration * clipRange;
+        if (!(duration > 0))
+            return normalizedTime;
+
+        const startTime = clip._duration * animatorState.clipStart;
+        const time = startTime + frame / clip._frameRate * clipRange;
+        // Binary clips store key times as Float32. Account for rounding up at the requested time.
+        const sampleTime = Math.max(time, Math.fround(time));
+        if (startTime + normalizedTime * duration >= sampleTime)
+            return normalizedTime;
+
+        let correctedTime = (sampleTime - startTime) / duration;
+        // The conversion back to seconds can land just before the same key again.
+        if (startTime + correctedTime * duration < sampleTime)
+            correctedTime *= 1 + Number.EPSILON;
+        return Math.min(correctedTime, 1);
+    }
+
     /**
      * @internal 更新clip数据
      */

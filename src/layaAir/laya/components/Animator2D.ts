@@ -112,10 +112,7 @@ export class Animator2D extends Animator2DBase {
             var animatorState = controllerLayer.getStateByName(name);
             if (!animatorState || !animatorState._clip)
                 return;
-            var allFrame = animatorState._clip!._duration * animatorState._clip!._frameRate;
-            let normalizedTime = frame / allFrame;
-            if (1 < normalizedTime) normalizedTime = 1;
-            this.gotoAndStop(name, layerIndex, normalizedTime);
+            this.gotoAndStop(name, layerIndex, this._getNormalizedTimeByFrame(animatorState, frame));
         }
     }
     /**

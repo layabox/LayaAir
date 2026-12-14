@@ -24,7 +24,7 @@ class Material {
 }
 const root = path.resolve(__dirname, '../../src/layaAir/laya');
 const modules = new Map();
-const actual = new Set(['Animator2D', 'Animator2DBase', 'AnimatorControllerLayer2D', 'AnimatorPlayState2D',
+const actual = new Set(['Animator2D', 'AnimatorClip2D', 'Animator2DBase', 'AnimatorControllerLayer2D', 'AnimatorPlayState2D',
     'AnimatorState2D', 'AnimatorTransition2D', 'AnimationClip2D', 'KeyframeNode2D', 'KeyframeNodeList2D', 'KeyFrame2D', 'AnimatorUpdateMode']);
 function load(name) {
     if (modules.has(name)) return modules.get(name);
@@ -36,7 +36,10 @@ function load(name) {
         const dependency = path.basename(id);
         if (actual.has(dependency)) return load(dependency);
         if (dependency === 'Component') return { Component: class {} };
-        if (dependency === 'Resource') return { Resource: class {} };
+        if (dependency === 'Resource') return { Resource: class {
+            _addReference() {}
+            _removeReference() {}
+        } };
         if (dependency === 'EventDispatcher') return { EventDispatcher };
         if (dependency === 'Vector3') return { Vector3: class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } } };
         if (dependency === 'Material') return { Material };
@@ -48,6 +51,7 @@ function load(name) {
     return exports;
 }
 const { Animator2D } = load('Animator2D');
+const { AnimatorClip2D } = load('AnimatorClip2D');
 const { AnimatorControllerLayer2D: Layer } = load('AnimatorControllerLayer2D');
 const { AnimatorState2D: State } = load('AnimatorState2D');
 const { AnimatorTransition2D: Transition } = load('AnimatorTransition2D');
@@ -74,6 +78,18 @@ function state(name, tracks, duration = 2) {
         clip._nodesDic[node.fullPath] = node;
     });
     result.clip = clip;
+    return result;
+}
+function stateWithSerializedFrames(name, tracks, frameRate, frames) {
+    const result = state(name, tracks, Math.fround(frames[frames.length - 1] / frameRate));
+    result.clip._frameRate = frameRate;
+    for (let i = 0; i < result.clip._nodes.count; i++) {
+        const keys = result.clip._nodes.getNodeByIndex(i)._keyFrames;
+        keys.forEach((key, index) => {
+            key.time = Math.fround(frames[index] / frameRate);
+            key.data.f = Math.round(key.time * frameRate);
+        });
+    }
     return result;
 }
 function setup(states, properties = {}, additive = false) {
@@ -273,6 +289,70 @@ test('gotoAndStop cancels the blend and applies the requested pose immediately',
     assert.equal(layer._playType, 0);
     assert.equal(layer._crossNodes.length, 0);
 });
+
+for (const Animator of [Animator2D, AnimatorClip2D]) {
+    test(`${Animator.name} seeks to Float32 keyframes by frame number`, () => {
+        // With this duration, dividing the stored key time and multiplying it back rounds down again.
+        const a = stateWithSerializedFrames('a', {
+            skin: ['before', 'at', 'later', 'end'], visible: [false, true, false, false], x: [0, 40, 40.25, 69]
+        }, 60, [0, 40, 40.25, 69]);
+        const { animator: controller, owner } = setup([a]);
+        const animator = Animator === Animator2D ? controller : new AnimatorClip2D();
+        if (animator !== controller) {
+            animator.owner = owner;
+            animator.clip = a.clip;
+        }
+        const args = Animator === Animator2D ? ['a', 0] : [];
+
+        animator.gotoAndStopByFrame(...args, 39);
+        assert.equal(owner.skin, 'before');
+        assert.equal(owner.visible, false);
+        assert.ok(owner.x > 38 && owner.x < 40);
+        animator.gotoAndStopByFrame(...args, 40);
+        assert.equal(owner.skin, 'at');
+        assert.equal(owner.visible, true);
+        near(owner.x, 40);
+        assert.equal(animator.isPlaying, false);
+
+        animator.gotoAndStopByFrame(...args, 100);
+        assert.equal(owner.skin, 'end');
+        animator.gotoAndStopByFrame(...args, 39);
+        assert.equal(owner.skin, 'before');
+        animator.gotoAndStopByFrame(...args, 40);
+        assert.equal(owner.skin, 'at');
+
+        animator.gotoAndStop(...args, 40 / 60 / a.clip.duration());
+        assert.equal(owner.skin, 'before');
+        animator.gotoAndStop(...args, 0.667 / a.clip.duration());
+        assert.equal(owner.skin, 'at');
+    });
+}
+
+test('a self fade starts from the texture selected by a Float32 frame seek', () => {
+    const a = stateWithSerializedFrames('a', { skin: ['before', 'at', 'end'] }, 60, [0, 40, 71]);
+    const { animator, owner, tick } = setup([a]);
+
+    animator.gotoAndStopByFrame('a', 0, 40);
+    assert.equal(owner.skin, 'at');
+    assert.equal(animator.crossFade('a', 0, 0.7, 0.5), true);
+    tick(0.1);
+    assert.equal(owner.skin, 'at');
+});
+
+test('frame seeks map full-clip progress onto the trimmed state range', () => {
+    const a = stateWithSerializedFrames('a', { x: [0, 200] }, 60, [0, 120]);
+    a.clipStart = 0.25;
+    a.clipEnd = 0.75;
+    const { animator, owner } = setup([a]);
+
+    animator.gotoAndStopByFrame('a', 0, 0);
+    near(owner.x, 50);
+    animator.gotoAndStopByFrame('a', 0, 30);
+    near(owner.x, 75);
+    animator.gotoAndStopByFrame('a', 0, 150);
+    near(owner.x, 150);
+});
+
 test('layer weights, clip ranges and disabled layers are respected', () => {
     const a = state('a', { x: 0 }, 4); a.clipEnd = 0.5;
     const b = state('b', { x: 100 }, 4);
