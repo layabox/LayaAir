@@ -20,8 +20,13 @@ import { Camera2DDemo } from "./2d/Camera2DDemo";
 import { PerformanceTest_Maggots } from "./2d/PerformanceTest_Maggots";
 import { Sprite_MagnifyingGlass } from "./2d/Sprite_MagnifyingGlass";
 import { Sprite_LargeTexManager_Simple } from "./2d/Sprite_LargeTexManager_Simple";
+import { Shader_TranslationWorker } from "./3d/LayaAir3D_Shader/Shader_TranslationWorker";
+import { Browser } from "laya/utils/Browser";
 
 Resource.DEBUG = true;
 Physics2D.I._factory = new physics2DwasmFactory();
 Laya3D.PhysicsCreateUtil = new btPhysicsCreateUtil();
-new Main(false,false, Sprite_LargeTexManager_Simple );
+if (Browser.getQueryString("sample") === "shaderWorker")
+    new Main(true, false, Shader_TranslationWorker);
+else
+    new Main(false, false, Sprite_LargeTexManager_Simple);

@@ -22,6 +22,12 @@ export class Config {
      */
     static useSPRIV: boolean = false;
 
+    /**
+     * @en Use a Worker to translate render shaders asynchronously. This setting has no effect on unsupported platforms or rendering backends.
+     * @zh 是否使用 Worker 异步转译渲染着色器。不支持此功能的平台或渲染后端会忽略该设置。
+     */
+    static shaderTranslationWorker: boolean = false;
+
     /**@internal */
     static _uniformBlock: boolean;
 

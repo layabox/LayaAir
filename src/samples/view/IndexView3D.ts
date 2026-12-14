@@ -70,6 +70,7 @@ import { ScriptDemo } from "../3d/LayaAir3D_Script/ScriptDemo";
 import { Shader_GlowingEdge } from "../3d/LayaAir3D_Shader/Shader_GlowingEdge";
 import { Shader_MultiplePassOutline } from "../3d/LayaAir3D_Shader/Shader_MultiplePassOutline";
 import { Shader_Simple } from "../3d/LayaAir3D_Shader/Shader_Simple";
+import { Shader_TranslationWorker } from "../3d/LayaAir3D_Shader/Shader_TranslationWorker";
 import { Shader_Terrain } from "../3d/LayaAir3D_Shader/Shader_Terrain";
 import { Sky_Procedural } from "../3d/LayaAir3D_Sky/Sky_Procedural";
 import { Sky_SkyBox } from "../3d/LayaAir3D_Sky/Sky_SkyBox";
@@ -203,8 +204,8 @@ export class IndexView3D extends IndexViewUI {
     private _scriptClsArr: any[] = [ScriptDemo];
     private _scriptArr: any[] = ['ScriptDemo'];
 
-    private _shaderClsArr: any[] = [Shader_MultiplePassOutline, Shader_GlowingEdge, Shader_Simple];
-    private _shaderArr: any[] = ['Shader_MultiplePassOutline', 'Shader_GlowingEdge', 'Shader_Simple'];
+    private _shaderClsArr: any[] = [Shader_MultiplePassOutline, Shader_GlowingEdge, Shader_Simple, Shader_TranslationWorker];
+    private _shaderArr: any[] = ['Shader_MultiplePassOutline', 'Shader_GlowingEdge', 'Shader_Simple', 'Shader_TranslationWorker'];
     // GriendSkyAmbientDemo渐变环境光废弃
     private _skyClsArr: any[] = [Sky_Procedural, Sky_SkyBox];
     private _skyArr: any[] = ['Sky_Procedural', 'Sky_SkyBox'];
