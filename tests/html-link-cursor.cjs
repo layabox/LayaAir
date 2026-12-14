@@ -19,7 +19,8 @@ function load(file, dependencies) {
 
 // No document, window, MouseEvent or TouchEvent globals: all cursor writes must use PAL.
 const cursors = [];
-const PAL = { browser: { setCursor(value) { cursors.push(value); } } };
+const { PAL } = load('platform/PlatformAdapters.ts', { '../../LayaEnv': { LayaEnv: { isPlaying: true } } });
+PAL.browser = { setCursor(value) { cursors.push(value); } };
 const { Mouse } = load('utils/Mouse.ts', { '../platform/PlatformAdapters': { PAL } });
 const Event = { CLICK: 'click', LINK: 'link', MOUSE_OVER: 'mouseover', MOUSE_OUT: 'mouseout', UNDISPLAY: 'undisplay' };
 class Sprite {
@@ -105,9 +106,31 @@ assert.deepEqual(links, [[Event.LINK, 'test-link']]);
 third.resetArea();
 assert.equal(third.contains(5, 5), false);
 
-// Platforms without a cursor API safely ignore the adapter call.
-PAL.browser.setCursor = () => {};
+// Native only controls visibility. Hover changes must respect Mouse.hide().
+load('../platforms/native/NativeBrowserAdapter.ts', {
+    '../../Config': {}, '../../Laya': {}, '../../laya/events/Event': {}, '../../laya/utils/Browser': {},
+    '../../laya/utils/WasmAdapter': {}, '../../laya/platform/BrowserAdapter': { BrowserAdapter: class {} },
+    '../../laya/platform/PlatformAdapters': { PAL }
+});
+PAL.__init__();
+const visibility = [];
+PAL.g = { setCursorVisible(visible) { visibility.push(visible); } };
+Mouse.hide();
+over(third);
+assert.deepEqual(visibility, [false]);
+Mouse.show();
+assert.deepEqual(visibility, [false, true]);
+third.release();
+Mouse.cursor = 'none';
+assert.equal(visibility.at(-1), false);
+Mouse.cursor = 'wait';
+assert.equal(visibility.at(-1), true);
+
+// Older Native runtimes without the binding safely ignore the adapter call.
+PAL.g = {};
+Mouse.hide();
+Mouse.show();
 over(third);
 third.release();
 assert.equal(Mouse.cursor, 'wait');
-console.log('HtmlLink cursor: hover, lifecycle, pooling, touch, hidden/custom cursors and link hit/click passed');
+console.log('HtmlLink cursor: hover, lifecycle, pooling, touch, hidden/custom cursors, Native visibility and link hit/click passed');

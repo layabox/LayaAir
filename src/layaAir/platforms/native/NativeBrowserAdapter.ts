@@ -93,6 +93,11 @@ export class NativeBrowserAdapter extends BrowserAdapter {
         return (PAL.g as any).setWindowedFullscreen(enabled);
     }
 
+    setCursor(cursor: string): void {
+        if (PAL.hasAPI("setCursorVisible"))
+            PAL.g.setCursorVisible(cursor !== "none");
+    }
+
     createMainCanvas() {
         this._canvas = PAL.g.createCanvas() as any;
         this._canvas.id = "layaCanvas";
