@@ -3,6 +3,7 @@ import TemporalAAFS from "./shader/TemporalAA/TemporalAA.fs";
 import TemporalAACopyFS from "./shader/TemporalAA/Copy.fs";
 import TemporalAASharpenFS from "./shader/TemporalAA/RCAS.fs";
 import { Laya } from "../../../Laya";
+import { LayaGL } from "../../layagl/LayaGL";
 import { Vector2 } from "../../maths/Vector2";
 import { Vector4 } from "../../maths/Vector4";
 import { ShaderData, ShaderDataType } from "../../RenderDriver/DriverDesign/RenderDevice/ShaderData";
@@ -128,11 +129,13 @@ export class TemporalAAEffect extends PostProcessEffect {
     }
 
     private _setFilterWeights(shaderData: ShaderData, jitter: Vector2): void {
+        // 与 CameraTAA.jitterProjection 的纹理方向一致。相机投影已抵消渲染目标的 invertY。
+        const jitterY = LayaGL.renderEngine._screenInvertY ? -jitter.y : jitter.y;
         let sum = 0;
         for (let i = 0; i < 9; i++) {
             const offset = TemporalAAEffect._filterOffsets[i];
             const x = offset[0] - jitter.x;
-            const y = offset[1] - jitter.y;
+            const y = offset[1] - jitterY;
             const weight = Math.exp((-0.5 / 0.22) * (x * x + y * y));
             this._weights[i] = weight;
             sum += weight;
