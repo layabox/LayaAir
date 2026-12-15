@@ -97,8 +97,9 @@ export class Texture2DArrayLoader implements IResourceLoader {
             })).then(images => {
 
                 if (LayaGL.renderEngine.getCapable(RenderCapable.Texture3D)) {
-                    let tex = new Texture2DArray(width, height, depth, format, mipmap, sRGB);
+                    const tex = new Texture2DArray(width, height, depth, format, mipmap, false, sRGB);
                     tex.setImageData(images, premultiplyAlpha, invertY);
+                    this.applySampler(tex, data.sampler);
                     return tex;
                 }
                 else {
@@ -115,15 +116,22 @@ export class Texture2DArrayLoader implements IResourceLoader {
         const texture = new Texture2DArray(info.width, info.height, layers, info.format, info.mipmapCount > 1, false, info.sRGB);
         try {
             LayaGL.textureContext.setTextureKTXData(texture._texture, info);
-            texture.filterMode = sampler?.filterMode ?? (texture.mipmap ? FilterMode.Trilinear : FilterMode.Bilinear);
-            if (sampler?.wrapModeU != null) texture.wrapModeU = sampler.wrapModeU;
-            if (sampler?.wrapModeV != null) texture.wrapModeV = sampler.wrapModeV;
-            if (sampler?.anisoLevel != null) texture.anisoLevel = sampler.anisoLevel;
+            if (sampler?.filterMode == null)
+                texture.filterMode = texture.mipmap ? FilterMode.Trilinear : FilterMode.Bilinear;
+            this.applySampler(texture, sampler);
             return texture;
         } catch (error) {
             texture.destroy();
             throw error;
         }
+    }
+
+    private applySampler(texture: Texture2DArray, sampler?: { wrapModeU?: number, wrapModeV?: number, filterMode?: number, anisoLevel?: number }) {
+        if (!sampler) return;
+        if (sampler.filterMode != null) texture.filterMode = sampler.filterMode;
+        if (sampler.wrapModeU != null) texture.wrapModeU = sampler.wrapModeU;
+        if (sampler.wrapModeV != null) texture.wrapModeV = sampler.wrapModeV;
+        if (sampler.anisoLevel != null) texture.anisoLevel = sampler.anisoLevel;
     }
 }
 
