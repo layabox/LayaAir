@@ -64,7 +64,7 @@ export class CharacterController extends PhysicsColliderComponent {
     protected _onEnable(): void {
         super._onEnable();
         this.radius = this._radius;
-        this.height = this._height;
+        this._applyHeight();
         this.gravity = this._gravity;
         this.minDistance = this._minDistance;
         this.pushForce = this._pushForce;
@@ -116,8 +116,13 @@ export class CharacterController extends PhysicsColliderComponent {
     }
 
     set height(value: number) {
+        if (this._height === value) return;
         this._height = value;
-        this._colliderShape && ((this._colliderShape as CapsuleColliderShape).length = value);
+        this._applyHeight();
+    }
+
+    private _applyHeight(): void {
+        if (this._colliderShape) (this._colliderShape as CapsuleColliderShape).length = this._height;
         if (this._collider && this.collider.getCapable(ECharacterCapable.Character_Height)) {
             this._collider.setHeight(this._height);
         }

@@ -1,3 +1,5 @@
+import { Transform3D } from "../../../d3/core/Transform3D";
+import { MathUtils3D } from "../../../maths/MathUtils3D";
 import { Quaternion } from "../../../maths/Quaternion";
 import { Vector3 } from "../../../maths/Vector3";
 import { ICharacterController } from "../../interface/ICharacterController";
@@ -121,8 +123,19 @@ export class pxCharactorCollider extends pxCollider implements ICharacterControl
         }
     }
 
-    private _getNodeScale() {
-        return this.owner ? this.owner.transform.getWorldLossyScale() : Vector3.ONE;
+    private _scaledRadius(scale: Vector3): number {
+        return Math.max(MathUtils3D.zeroTolerance, this._radius * Math.max(Math.abs(scale.x), Math.abs(scale.z)));
+    }
+
+    private _cylinderHeight(scale: Vector3, radius = this._scaledRadius(scale)): number {
+        // PhysX CCT measures the distance between the cap centers.
+        return Math.max(MathUtils3D.zeroTolerance, this._height * Math.abs(scale.y) - 2 * radius);
+    }
+
+    transformChanged(flag: number): void {
+        super.transformChanged(flag);
+        if (flag & Transform3D.TRANSFORM_WORLDSCALE)
+            this.setRadius(this._radius);
     }
 
     protected _initCollider(): void {
@@ -193,9 +206,9 @@ export class pxCharactorCollider extends pxCollider implements ICharacterControl
         const pxPhysics = pxStatics._physX;
         desc = new pxPhysics.PxCapsuleControllerDesc();
         this._characterCollisionFlags = new pxPhysics.PxControllerCollisionFlags(ECharacterCollisionFlag.eCOLLISION_DOWN);
-        let scale = this._getNodeScale();
-        desc.radius = this._radius * Math.max(scale.x, scale.z);
-        desc.height = this._height * scale.y;
+        const scale = this.owner.transform.getWorldLossyScale();
+        desc.radius = this._scaledRadius(scale);
+        desc.height = this._cylinderHeight(scale, desc.radius);
         desc.climbingMode = 1; // constraint mode=
         desc.setreportCallBackBehavior();
         this._pxNullShape = this._pxNullShape ? this._pxNullShape : new pxCapsuleColliderShape();
@@ -203,16 +216,15 @@ export class pxCharactorCollider extends pxCollider implements ICharacterControl
         this._pxNullShape._pxCollider = this;
         this._pxController = this._physicsManager._pxcontrollerManager.createController(desc);
         this._pxController.setShapeID(this._pxNullShape._id);
-        // pxColliderShape._shapePool.set(this._id, this as any);
-        this.setRadius(this._radius);
-        this.setHeight(this._height * 2);
-        this.setPosition(this.owner.transform.position);
         this.setStepOffset(this._stepOffset);
         this.setUpDirection(this._upDirection);
         this.setSlopeLimit(this._slopeLimit);
         this.setGravity(this._gravity);
         this.setPushForce(this._pushForce);
-        this.setSkinWidth(this._contactOffset);
+        this._pxController.setContactOffset(this._contactOffset);
+        // Invert getWorldTransform on spawn and re-enable.
+        Vector3.subtract(this.owner.transform.position, this._shape.getOffset(), _tempTranslation);
+        this._pxController.setFootPosition(_tempTranslation);
         this.setNonWalkableMode(this._nonWalkableMode);
         this.setEventFilter(this._characterEvents);
         this._setCharacterCollisonFlag(ECharacterCollisionFlag.eCOLLISION_SIDES);
@@ -348,9 +360,9 @@ export class pxCharactorCollider extends pxCollider implements ICharacterControl
      * @zh 从物理引擎更新角色的世界变换。
      */
     getWorldTransform() {
-        const v3 = this._pxController.getPosition();
-        //根据偏移值与半高来计算中心点的坐标
-        _tempTranslation.set(v3.x + this._localOffset.x, v3.y - this._height + this._localOffset.y, v3.z + this._localOffset.z);
+        // The native foot includes the contact offset and respects the controller's up direction.
+        const foot = this._pxController.getFootPosition();
+        Vector3.add(foot, this._localOffset, _tempTranslation);
         this.owner.transform.position = _tempTranslation;
     }
 
@@ -362,7 +374,11 @@ export class pxCharactorCollider extends pxCollider implements ICharacterControl
      */
     setSkinWidth(width: number): void {
         this._contactOffset = width;
-        this._pxController && this._pxController.setContactOffset(this._contactOffset);
+        if (this._pxController) {
+            const foot = this._pxController.getFootPosition();
+            this._pxController.setContactOffset(width);
+            this._pxController.setFootPosition(foot);
+        }
     }
 
     /**
@@ -389,10 +405,6 @@ export class pxCharactorCollider extends pxCollider implements ICharacterControl
      * @param value 位置向量。
      */
     setPosition(value: Vector3): void {
-        // let v3 = this.owner.transform.position;
-        // let scale = this._getNodeScale();
-        // pxCharactorCollider.tempV3.setValue(this._localOffset.x * scale.x, this._localOffset.y * scale.y, this._localOffset.z * scale.z);
-        // Vector3.add(v3, pxCharactorCollider.tempV3, pxCharactorCollider.tempV3);
         this._pxController && this._pxController.setPosition(value);
     }
 
@@ -425,10 +437,9 @@ export class pxCharactorCollider extends pxCollider implements ICharacterControl
      * @param value 高度值。
      */
     setHeight(value: number) {
-        // 实际上在physx中是halfHeight
-        this._height = value * 0.5;
-        let scale = this._getNodeScale();
-        this._pxController && this._pxController.resize(this._height * scale.y)
+        if (this._height === value) return;
+        this._height = value;
+        this._pxController?.resize(this._cylinderHeight(this.owner.transform.getWorldLossyScale()));
     }
 
     /**
@@ -439,8 +450,15 @@ export class pxCharactorCollider extends pxCollider implements ICharacterControl
      */
     setRadius(value: number) {
         this._radius = value;
-        let scale = this._getNodeScale();
-        this._pxController && this._pxController.setRadius(this._radius * Math.max(scale.x, scale.z))
+        const controller = this._pxController;
+        if (!controller) return;
+        const scale = this.owner.transform.getWorldLossyScale();
+        const radius = this._scaledRadius(scale);
+        // Only setRadius shifts the foot. resize alone preserves it.
+        const foot = controller.getFootPosition();
+        controller.setRadius(radius);
+        controller.resize(this._cylinderHeight(scale, radius));
+        controller.setFootPosition(foot);
     }
 
     /**
