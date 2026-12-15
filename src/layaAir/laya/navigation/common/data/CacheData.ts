@@ -130,8 +130,13 @@ export class CacheData {
             return;
         }
 
-        let flags = this._surface._manager.getArea(this._areaFlag);
-        if (this._flagChangeHander) this._flagChangeHander.runWith([this, flags.index]);
+        if (this._flagChangeHander) {
+            const area = this._surface._manager.getArea(this._areaFlag);
+            // Never make an obstacle walkable when a custom area was removed.
+            if (!area)
+                console.warn(`[Navigation] Unknown area "${this._areaFlag}". Treating it as unwalkable.`);
+            this._flagChangeHander.runWith([this, area?.index ?? 0]);
+        }
         helpTempSet.clear();
         let index = this._surface._navMesh.navTileGrid.getBoundTileIndex(this._min, this._max, false);
         index.forEach((index) => {

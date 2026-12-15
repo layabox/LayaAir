@@ -95,7 +95,7 @@ export class BaseNavMeshSurface extends Component {
      * @zh 区域类型
      */
     set areaFlag(value: string) {
-        this._cachedata._updateAreaFlag(value);
+        this._cachedata._updateAreaFlag(value || NavigationConfig.defaltWalk);
     }
 
     get areaFlag() {
@@ -181,6 +181,7 @@ export class BaseNavMeshSurface extends Component {
         this._featureCache = new Map<number, Set<any>>()
         this._partitionType = PartitionType.PARTITION_WATERSHED;
         this._cachedata = this._createCacheData();
+        this._cachedata._updateAreaFlag(NavigationConfig.defaltWalk);
         this._cachedata._setUpdateDataHander(new Handler(this, this._updateOrigTileCache, undefined, false));
         this._cachedata._cacheData = [];
         this._cacheDataMap = new Map<any, CacheData>();
