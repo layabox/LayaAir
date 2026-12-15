@@ -220,7 +220,8 @@ export class IK_Comp extends Script {
         this.owner.off(BoneConstraints.DATACHANGE, this, this.onConstraintDataChange);
     }
 
-    onUpdate() {
+    // Resolve against this frame's Animator pose, before Scene3D updates renderers.
+    onAfterSceneUpdate() {
         if ((window as any).EditorEnv && !this._runInEditor)
             return;
         if (this._needRebuild) {
