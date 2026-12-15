@@ -108,6 +108,13 @@ export class GL2TextureContext extends GLTextureContext implements ITextureConte
                 // this._glParam.format = this._glParam.internalFormat;
                 // this._glParam.type = gl.UNSIGNED_BYTE;
                 break;
+            case TextureFormat.BC7: {
+                const ext = gl.getExtension("EXT_texture_compression_bptc");
+                if (!ext)
+                    throw new Error("BC7 requires EXT_texture_compression_bptc");
+                this._glParam.internalFormat = useSRGB ? ext.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT : ext.COMPRESSED_RGBA_BPTC_UNORM_EXT;
+                break;
+            }
             case TextureFormat.ETC1RGB:
                 this._glParam.internalFormat = this._compressedTextureEtc1.COMPRESSED_RGB_ETC1_WEBGL;
                 // this._glParam.format = this._glParam.internalFormat;
@@ -360,6 +367,8 @@ export class GL2TextureContext extends GLTextureContext implements ITextureConte
                 return this._engine.getCapable(RenderCapable.Texture_SRGB) && !mipmap;
             case TextureFormat.R8G8B8A8:
                 return this._engine.getCapable(RenderCapable.Texture_SRGB);
+            case TextureFormat.BC7:
+                return true;
             case TextureFormat.DXT1:
             case TextureFormat.DXT3:
             case TextureFormat.DXT5:
@@ -478,9 +487,8 @@ export class GL2TextureContext extends GLTextureContext implements ITextureConte
 
         // let dimension = TextureDimension.Tex2D;
         let target = this.getTarget(dimension);
-        let internalTex = new WebGLInternalTex(this._engine, target, width, height, depth, dimension, generateMipmap, useSRGBExt, gammaCorrection);
-
         let glParam = this.glTextureParam(format, useSRGBExt);
+        let internalTex = new WebGLInternalTex(this._engine, target, width, height, depth, dimension, generateMipmap, useSRGBExt, gammaCorrection);
 
         internalTex.internalFormat = glParam.internalFormat;
         internalTex.format = glParam.format;
@@ -611,7 +619,10 @@ export class GL2TextureContext extends GLTextureContext implements ITextureConte
 
         this._engine._bindTexture(texture.target, texture.resource);
 
-        if (!compressed) {
+        if (compressed && target === gl.TEXTURE_2D_ARRAY) {
+            this._ensureTexture3DStorage(texture);
+        }
+        else if (!compressed) {
             gl.texStorage2D(target, mipmapCount, internalFormat, width, height);
         }
 
@@ -627,7 +638,10 @@ export class GL2TextureContext extends GLTextureContext implements ITextureConte
 
             if (compressed) {
                 let sourceData = new Uint8Array(source, dataOffset, imageSize);
-                gl.compressedTexImage2D(target, index, internalFormat, mipmapWidth, mipmapHeight, 0, sourceData);
+                if (target === gl.TEXTURE_2D_ARRAY)
+                    gl.compressedTexSubImage3D(target, index, 0, 0, 0, mipmapWidth, mipmapHeight, texture.depth, internalFormat, sourceData);
+                else
+                    gl.compressedTexImage2D(target, index, internalFormat, mipmapWidth, mipmapHeight, 0, sourceData);
                 memory += sourceData.byteLength;
             }
             else {

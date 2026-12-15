@@ -11,6 +11,10 @@ const KTX2FileIdentifier = [
 
 const IdentifierByteSize = 12;
 const HeaderSize = 13;
+const KTX1HeaderBytes = IdentifierByteSize + HeaderSize * Uint32Array.BYTES_PER_ELEMENT;
+
+const COMPRESSED_RGBA_BPTC_UNORM_EXT = 0x8E8C;
+const COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT = 0x8E8D;
 
 /** etc1 */
 const COMPRESSED_RGB_ETC1_WEBGL = 36196;
@@ -92,10 +96,56 @@ const GL_DATATYPE_HALF_FLOAT = 0x140b;
  */
 export class KTXTextureInfo {
 
+    /** @internal KTX1 payload baked by the Texture2DArray importer. */
+    static parseBCArray(source: ArrayBuffer) {
+        if (!source || source.byteLength < KTX1HeaderBytes)
+            throw new Error("Missing or truncated BC7 texture array");
+        const info = KTXTextureInfo.getKTXTextureInfo(source);
+        if (info.format !== TextureFormat.BC7 || info.dimension !== TextureDimension.Texture2DArray)
+            throw new Error("Invalid BC7 texture array header");
+
+        const { width, height, layers, mipmapCount, headerOffset, bytesOfKeyValueData } = info;
+        const view = new DataView(source);
+        const end = headerOffset + bytesOfKeyValueData;
+        if (bytesOfKeyValueData % 4 || end > source.byteLength)
+            throw new Error("Invalid KTX metadata");
+        let sampler: { wrapModeU?: number, wrapModeV?: number, filterMode?: number, anisoLevel?: number };
+        for (let pos = headerOffset; pos < end;) {
+            const length = view.getUint32(pos, true);
+            pos += 4;
+            if (pos + length > end)
+                throw new Error("Truncated KTX metadata entry");
+            const entry = new TextDecoder().decode(new Uint8Array(source, pos, length));
+            const key = "laya.sampler\0";
+            if (entry.startsWith(key))
+                sampler = JSON.parse(entry.slice(key.length).replace(/\0+$/, ""));
+            pos += Math.ceil(length / 4) * 4;
+        }
+
+        // Each KTX1 mip contains all layers. BC7 uses 16 bytes per 4x4 block, even for the last 1x1 mip.
+        let offset = end;
+        for (let level = 0; level < mipmapCount; level++) {
+            const cols = Math.ceil(Math.max(1, width >>> level) / 4);
+            const rows = Math.ceil(Math.max(1, height >>> level) / 4);
+            const size = cols * rows * 16 * layers;
+            if (offset + 4 + size > source.byteLength || view.getUint32(offset, true) !== size)
+                throw new Error("Invalid BC7 texture array mip " + level);
+            offset += 4 + size;
+        }
+
+        if (offset !== source.byteLength)
+            throw new Error("Unexpected data after BC7 texture array mips");
+        return { info, layers, sampler };
+    }
+
     static getLayaFormat(glFormat: number, glInternalFormat: number, glType: number, glTypeSize: number): { format: TextureFormat, sRGB: boolean } {
 
         if (glFormat == 0) {
             switch (glInternalFormat) {
+                case COMPRESSED_RGBA_BPTC_UNORM_EXT:
+                    return { format: TextureFormat.BC7, sRGB: false };
+                case COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT:
+                    return { format: TextureFormat.BC7, sRGB: true };
                 /** etc1 */
                 case COMPRESSED_RGB_ETC1_WEBGL:
                     return { format: TextureFormat.ETC1RGB, sRGB: false };
@@ -172,21 +222,12 @@ export class KTXTextureInfo {
     }
 
     static getKTXTextureInfo(source: ArrayBuffer): KTXTextureInfo {
-
-
-        let FileIdentifier = new Uint8Array(source, 0, 12);
-
-        // ktx2
-        if (FileIdentifier[0] === 0xAB && FileIdentifier[1] === 0x4B && FileIdentifier[2] === 0x54 && FileIdentifier[3] === 0x58 && FileIdentifier[4] === 0x20 && FileIdentifier[5] === 0x32 && FileIdentifier[6] === 0x30 && FileIdentifier[7] === 0xBB && FileIdentifier[8] === 0x0D && FileIdentifier[9] === 0x0A && FileIdentifier[10] === 0x1A && FileIdentifier[11] === 0x0A) {
-            throw "ktx2 !"
-        }
-        // ktx1
-        else if (FileIdentifier[0] === 0xAB && FileIdentifier[1] === 0x4B && FileIdentifier[2] === 0x54 && FileIdentifier[3] === 0x58 && FileIdentifier[4] === 0x20 && FileIdentifier[5] === 0x31 && FileIdentifier[6] === 0x31 && FileIdentifier[7] === 0xBB && FileIdentifier[8] === 0x0D && FileIdentifier[9] === 0x0A && FileIdentifier[10] === 0x1A && FileIdentifier[11] === 0x0A) {
+        const id = new Uint8Array(source, 0, IdentifierByteSize);
+        if (KTX1FileIdentifier.every((b, i) => id[i] === b))
             return KTXTextureInfo.createKTX1Info(source);
-        }
-        else {
-            throw "ktx data wrong, not ktx1 or ktx2 buffer!";
-        }
+        if (KTX2FileIdentifier.every((b, i) => id[i] === b))
+            throw "ktx2 !";
+        throw "ktx data wrong, not ktx1 or ktx2 buffer!";
     }
 
     static createKTX1Info(source: ArrayBuffer): KTXTextureInfo {
@@ -211,33 +252,30 @@ export class KTXTextureInfo {
         let numberOfFaces = headerDataView.getUint32(10 * dataSize, littleEndian);
         let numberOfMipmapLevels = headerDataView.getUint32(11 * dataSize, littleEndian);
         let bytesOfKeyValueData = headerDataView.getUint32(12 * dataSize, littleEndian);
-        let compressed = glType == 0;
+        const { format, sRGB } = KTXTextureInfo.getLayaFormat(glFormat, glInternalFormat, glType, glTypeSize);
 
-        let formatInfo = KTXTextureInfo.getLayaFormat(glFormat, glInternalFormat, glType, glTypeSize);
-        let layaFormat = formatInfo.format;
-        let sRGBData = formatInfo.sRGB;
-
-        // todo  3d texture
-        let layaDemision = TextureDimension.Tex2D;
-        if (numberOfFaces > 1 && numberOfArrayElements > 1) {
-            layaDemision = TextureDimension.CubeArray;
+        let dimension = TextureDimension.Tex2D;
+        if (format === TextureFormat.BC7) {
+            // BC7 烘焙资源允许单层数组，文件中必须明确给出 mip 数量。
+            if (!littleEndian || glType !== 0 || glTypeSize !== 1 || glBaseInternalFormat !== GL_FORMAT_RGBA ||
+                pixelDepth !== 0 || !numberOfArrayElements || numberOfFaces !== 1 ||
+                !pixelWidth || !pixelHeight || pixelWidth % 4 || pixelHeight % 4 ||
+                !numberOfMipmapLevels || numberOfMipmapLevels > 1 + Math.floor(Math.log2(Math.max(pixelWidth, pixelHeight))))
+                throw new Error("Invalid BC7 texture array header");
+            dimension = TextureDimension.Texture2DArray;
+        } else if (numberOfFaces > 1) {
+            dimension = numberOfArrayElements > 1 ? TextureDimension.CubeArray : TextureDimension.Cube;
+        } else if (numberOfArrayElements > 1) {
+            dimension = TextureDimension.Texture2DArray;
         }
-        else if (numberOfFaces > 1 && numberOfArrayElements <= 1) {
-            layaDemision = TextureDimension.Cube;
-        }
-        else if (numberOfFaces <= 1 && numberOfArrayElements > 1) {
-            layaDemision = TextureDimension.Texture2DArray;
-        }
 
-        let headerOffset = IdentifierByteSize + HeaderSize * 4;
-
-        return new KTXTextureInfo(source, glFormat == 0, sRGBData, layaDemision, pixelWidth, pixelHeight, layaFormat, numberOfMipmapLevels || 1, bytesOfKeyValueData, headerOffset);
-
+        return new KTXTextureInfo(source, glFormat == 0, sRGB, dimension, pixelWidth, pixelHeight, format,
+            numberOfMipmapLevels || 1, bytesOfKeyValueData, KTX1HeaderBytes, numberOfArrayElements);
     }
 
-
-    constructor(public source: ArrayBuffer, public compress: boolean, public sRGB: boolean, public dimension: TextureDimension, public width: number, public height: number, public format: TextureFormat, public mipmapCount: number, public bytesOfKeyValueData: number, public headerOffset: number) {
-
+    constructor(public source: ArrayBuffer, public compress: boolean, public sRGB: boolean, public dimension: TextureDimension,
+        public width: number, public height: number, public format: TextureFormat, public mipmapCount: number,
+        public bytesOfKeyValueData: number, public headerOffset: number, public layers: number = 0) {
     }
 
 }

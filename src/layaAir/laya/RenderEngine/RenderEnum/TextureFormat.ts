@@ -18,6 +18,8 @@ export enum TextureFormat {
     DXT3 = 29,
     /**纹理格式_DXT5。*/
     DXT5 = 4,
+    /** BC7 (BPTC RGBA) */
+    BC7 = 34,
     /**纹理格式_ETC2RGB。*/
     ETC1RGB = 5,
     ///**纹理格式_ETC2RGB。*/

@@ -238,6 +238,7 @@ export class BaseTexture extends Resource {
             case TextureFormat.DXT1:
             case TextureFormat.DXT3:
             case TextureFormat.DXT5:
+            case TextureFormat.BC7:
             case TextureFormat.ETC1RGB:
             case TextureFormat.ETC2RGB:
             case TextureFormat.ETC2RGBA:
