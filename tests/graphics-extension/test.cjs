@@ -29,12 +29,12 @@ function load(file) {
 mock('utils/Utils', {Utils: {}});
 mock('utils/Browser', {Browser: {}});
 mock('../Config', {Config: {uvClipMode: 'gpu'}});
-mock('webgl/shader/d2/Shader2D', {Shader2D: {}});
+mock('webgl/shader/d2/Shader2D', {Shader2D: {graphicsShader: {getSubShaderAt() { return null; }}}});
 mock('webgl/shader/d2/ShaderDefines2D', {ShaderDefines2D: {}});
 mock('RenderEngine/RenderShader/Shader3D', {Shader3D: {}, ShaderFeatureType: {D2_BaseRenderNode2D: 2}});
 mock('utils/ColorUtils', {ColorUtils: {create(value) { assert.equal(typeof value, 'number'); return {numColor: value}; }}});
 mock('webgl/utils/UVClippingUtils', {});
-mock('webgl/utils/TextureArrayRegistry2D', {});
+mock('webgl/utils/TextureArrayRegistry2D', {TextureArrayRegistry2D: {resolve() { return null; }}});
 mock('display/mesh/MeshFactory', {});
 mock('resource/Texture', {Texture: class Texture {}});
 const GraphicsDefines = {_factory: null, GRAPHICS_MAX_VERTEX: 65536, GRAPHICS_INDEX_ARRAY_TYPE: Uint16Array};
@@ -76,7 +76,7 @@ class MeshOp {
     }
     destroy() { throw new Error('Stable custom ops should be reused'); }
 }
-const {GraphicsOp2DKind} = load(pipeline + 'GraphicsPipelineTypes');
+const {GraphicsOp2DKind, GraphicsSingleQuadPayloadField} = load(pipeline + 'GraphicsPipelineTypes');
 GraphicsDefines._factory = {createMeshOp: (index, id) => Object.assign(new MeshOp(index, id), {kind: GraphicsOp2DKind.Mesh})};
 const vertices = new Float32Array([0, 0, 10, 0, 0, 10]);
 const uvs = new Float32Array([0, 0, 1, 0, 0, 1]);
@@ -156,13 +156,15 @@ const {Graphics} = load('display/Graphics');
 // Run the production Sprite methods without starting the render loop.
 const spriteSource = ts.createSourceFile('Sprite.ts', fs.readFileSync(path.join(root, 'display/Sprite.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
 const spriteClass = spriteSource.statements.find(node => ts.isClassDeclaration(node) && node.name.text === 'Sprite');
-const spriteMethods = ['setGraphics', 'size', '_transChanged', 'getGraphicBounds'].map(name =>
-    spriteClass.members.find(node => node.name?.getText(spriteSource) === name).getText(spriteSource)).join('\n');
+const spriteMethodNames = ['setGraphics', 'size', 'width', 'height', '_isWidthSet', '_isHeightSet',
+    'measureWidth', 'measureHeight', '_transChanged', 'getGraphicBounds', 'texture', '_ensureGraphicsRenderer'];
+const spriteMethods = spriteClass.members.filter(node => spriteMethodNames.includes(node.name?.getText(spriteSource)))
+    .map(node => node.getText(spriteSource)).join('\n');
 const {Rectangle} = load('maths/Rectangle');
+const {GraphicsRenderer} = load(pipeline + 'GraphicsRenderer');
 const GraphicsOwner = vm.runInNewContext(ts.transpileModule(`(class { ${spriteMethods} })`, {
     compilerOptions: {target: ts.ScriptTarget.ES2021}
-}).outputText, {...load('display/SpriteConst'), Rectangle});
-const {GraphicsRenderer} = load(pipeline + 'GraphicsRenderer');
+}).outputText, {...load('display/SpriteConst'), GraphicsRenderer, Rectangle});
 const graphics = new Graphics();
 const commandChanges = [];
 const graphicsRenderer = {
@@ -170,7 +172,7 @@ const graphicsRenderer = {
     destroy() {}
 };
 const graphicsOwner = Object.assign(new GraphicsOwner(), {
-    _width: 200, _height: 120, width: 200, height: 120,
+    _width: 200, _height: 120, _sizeFlag: 3,
     _renderType: 0,
     _ensureGraphicsRenderer() { return this._graphicsRenderer = graphicsRenderer; },
     repaint() {}
@@ -220,11 +222,6 @@ console.log('Graphics: detached bounds and owner-dependent bounds after reattach
 const resizedGraphics = new Graphics();
 const resizedSprite = Object.assign(new GraphicsOwner(), {
     _struct: {}, _renderType: 0, _sizeFlag: 0, _anchorX: 0, _anchorY: 0,
-    _ensureGraphicsRenderer() {
-        this._graphicsRenderer = new GraphicsRenderer(this);
-        this._graphicsRenderer.setGraphics(this._graphics);
-        return this._graphicsRenderer;
-    },
     repaint() {}
 });
 resizedSprite.size(200, 120);
@@ -236,6 +233,41 @@ resizedSprite.size(400, 240);
 const afterResize = resizedSprite.getGraphicBounds();
 assert.deepEqual([afterResize.width, afterResize.height], [200, 120]);
 console.log('Graphics: percentage bounds update on Sprite resize before the first render');
+
+{
+    const {X, Height} = GraphicsSingleQuadPayloadField;
+    let payload, submittedQuad;
+    LayaGL.render2DRenderPassFactory.createGraphicsSingleQuadDataHandle = () => ({
+        setGraphicsHandleUpdateBuffer() {},
+        setSingleQuadPayloadBuffer(buffer) { payload = new Float32Array(buffer); },
+        setGraphicsMaterialState() {},
+        syncSingleQuad() {
+            submittedQuad = Array.from(payload.subarray(X, Height + 1));
+            return true;
+        }
+    });
+    const sprite = Object.assign(new GraphicsOwner(), {
+        _struct: {blendMode: 0}, _renderType: 0, _sizeFlag: 0, _anchorX: 0, _anchorY: 0,
+        repaint() {}, _initShaderData() {}, _updateStruct() {}
+    });
+    sprite.texture = {
+        width: 16, height: 12, sourceWidth: 16, sourceHeight: 12, offsetX: 0, offsetY: 0,
+        uv: [0, 0, 1, 0, 1, 1, 0, 1], valid: true, bitmap: {}, on() {}, _addReference() {}
+    };
+    const renderer = sprite._graphicsRenderer;
+    renderer._render(null);
+    assert.deepEqual(submittedQuad, [0, 0, 16, 12]);
+    sprite.size(32, 24);
+    renderer._render(null);
+    assert.deepEqual(submittedQuad, [0, 0, 32, 24]);
+    sprite.width = 8;
+    renderer._render(null);
+    assert.deepEqual(submittedQuad, [0, 0, 8, 24]);
+    sprite.height = null;
+    renderer._render(null);
+    assert.deepEqual(submittedQuad, [0, 0, 8, 12]);
+    console.log('Graphics: Sprite.texture quad follows size changes after the first render');
+}
 
 const restoreGraphics = new Graphics();
 graphicsOwner.setGraphics(restoreGraphics);

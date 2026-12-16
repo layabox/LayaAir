@@ -155,7 +155,7 @@ export class GraphicsSingleQuadMode {
 		this._writeUV(uv);
 		f32[GraphicsSingleQuadPayloadField.Aux2] = 1;
 		f32[GraphicsSingleQuadPayloadField.Aux3] = 1;
-		return this._submitPayload(false);
+		return this._submitPayload(true);
 	}
 
 	private _renderTextureCommand(cmd: DrawTextureCmd | DrawImageCmd): boolean {
