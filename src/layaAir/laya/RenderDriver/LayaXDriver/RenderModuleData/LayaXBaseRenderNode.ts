@@ -7,7 +7,7 @@ import { Vector4 } from "../../../maths/Vector4";
 import { Material } from "../../../resource/Material";
 import { IRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { ShaderData } from "../../DriverDesign/RenderDevice/ShaderData";
-import { ENodeCustomData, IBaseRenderNode } from "../../RenderModuleData/Design/3D/I3DRenderModuleData";
+import { BaseRenderType, ENodeCustomData, IBaseRenderNode } from "../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { LayaXTransform3D } from "./LayaXTransform3D";
 import { LayaXLightmapData } from "./LayaXLightmapData";
 import { LayaXReflectionProbe } from "./LayaXReflectionProbe";
@@ -143,6 +143,9 @@ export class LayaXBaseRenderNode implements IBaseRenderNode {
     private _baseGeometryBounds: Bounds;
     public get baseGeometryBounds(): Bounds { return this._baseGeometryBounds; }
     public set baseGeometryBounds(value: Bounds) {
+        // Clearing customBounds must also replace the copy held by the native culler.
+        if (!value && this.renderNodeType === BaseRenderType.ParticleRender)
+            value = this._defaultBaseGeometryBounds;
         this._baseGeometryBounds = value;
         value && this._nativeObj.setBaseGeometryBounds((value._imp as any)._nativeObj);
     }
@@ -151,7 +154,13 @@ export class LayaXBaseRenderNode implements IBaseRenderNode {
     // Bounds 下沉 ECS（模式 + 世界空间 pad），见 IBaseRenderNode 可选接口
     // ------------------------------------------------------------------
 
-    setBoundsMode(mode: number): void {
+    // Match GLES particle culling. Shuriken checks this optional hook before
+    // publishing simulation bounds. Keep the local origin or explicit customBounds.
+    get setBoundsMode(): ((mode: number) => void) | undefined {
+        return this.renderNodeType === BaseRenderType.ParticleRender ? undefined : this._setBoundsMode;
+    }
+
+    private _setBoundsMode(mode: number): void {
         this._nativeObj.setBoundsMode(mode);
     }
 

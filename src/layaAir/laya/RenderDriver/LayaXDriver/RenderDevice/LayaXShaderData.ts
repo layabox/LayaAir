@@ -29,7 +29,7 @@ export class LayaXShaderData extends ShaderData {
     _deviceBufferData: { [key: number]: IDeviceBuffer };
 
     /** @internal RenderState 监听者集合 */
-    _renderStateListeners: Set<IRenderStateListener> = new Set();
+    private _renderStateListeners?: Set<IRenderStateListener>;
 
     /** @internal 共享矩阵 scratch：JS 写、index-only fast 触发同步消费（全实例共用一块，16 float） */
     private static _matScratchBuf = new ArrayBuffer(16 * 4);
@@ -148,17 +148,17 @@ export class LayaXShaderData extends ShaderData {
 
     /** @internal 通知所有监听者 RenderState 变化 */
     private _notifyRenderStateChanged(): void {
-        if (this._renderStateListeners.size > 0) {
-            this._renderStateListeners.forEach(l => l._onRenderStateChanged());
-        }
+        this._renderStateListeners.forEach(l => l._onRenderStateChanged());
     }
 
     _addRenderStateListener(listener: IRenderStateListener): void {
+        if (!this._renderStateListeners)
+            this._renderStateListeners = new Set();
         this._renderStateListeners.add(listener);
     }
 
     _removeRenderStateListener(listener: IRenderStateListener): void {
-        this._renderStateListeners.delete(listener);
+        this._renderStateListeners?.delete(listener);
     }
 
     getBool(index: number): boolean {
@@ -167,7 +167,7 @@ export class LayaXShaderData extends ShaderData {
 
     setBool(index: number, value: boolean): void {
         this._nativeObj.setBool(index, value);
-        if (LayaXShaderData._isRenderStateProp(index)) this._notifyRenderStateChanged();
+        if (this._renderStateListeners && LayaXShaderData._isRenderStateProp(index)) this._notifyRenderStateChanged();
     }
 
     getInt(index: number): number {
@@ -176,7 +176,7 @@ export class LayaXShaderData extends ShaderData {
 
     setInt(index: number, value: number): void {
         this._nativeObj.setInt(index, value);
-        if (LayaXShaderData._isRenderStateProp(index)) this._notifyRenderStateChanged();
+        if (this._renderStateListeners && LayaXShaderData._isRenderStateProp(index)) this._notifyRenderStateChanged();
     }
 
     getNumber(index: number): number {
@@ -185,7 +185,7 @@ export class LayaXShaderData extends ShaderData {
 
     setNumber(index: number, value: number): void {
         this._nativeObj.setNumber(index, value);
-        if (LayaXShaderData._isRenderStateProp(index)) this._notifyRenderStateChanged();
+        if (this._renderStateListeners && LayaXShaderData._isRenderStateProp(index)) this._notifyRenderStateChanged();
     }
 
     getVector2(index: number): Vector2 {
@@ -219,7 +219,7 @@ export class LayaXShaderData extends ShaderData {
 
     setVector3(index: number, value: Vector3): void {
         this._nativeObj.setVector3(index, value.x, value.y, value.z);
-        if (index === Shader3D.STENCIL_Op) this._notifyRenderStateChanged();
+        if (index === Shader3D.STENCIL_Op && this._renderStateListeners) this._notifyRenderStateChanged();
     }
 
     getVector(index: number): Vector4 {
