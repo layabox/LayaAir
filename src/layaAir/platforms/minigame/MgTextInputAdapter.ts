@@ -76,6 +76,8 @@ export class MgTextInputAdapter extends TextInputAdapter {
     }
 
     private onKeyboardComplete(ev: WechatMinigame.OnKeyboardInputListenerResult) {
+        if (typeof ev?.value === "string")
+            this.onKeyboardInput(ev);
         this.end(true);
     }
 }
