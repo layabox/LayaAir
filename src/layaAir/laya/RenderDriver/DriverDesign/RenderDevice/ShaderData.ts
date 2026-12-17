@@ -501,6 +501,7 @@ export class ShaderData implements IClone {
                 break;
             case ShaderDataType.Texture2D:
             case ShaderDataType.TextureCube:
+            case ShaderDataType.Texture2DArray:
                 this.setTexture(uniformIndex, <BaseTexture>value);
                 break;
             case ShaderDataType.Buffer:
@@ -529,6 +530,7 @@ export class ShaderData implements IClone {
                 return this.getColor(uniformIndex);
             case ShaderDataType.Texture2D:
             case ShaderDataType.TextureCube:
+            case ShaderDataType.Texture2DArray:
                 return this.getTexture(uniformIndex);
             case ShaderDataType.Buffer:
                 return this.getBuffer(uniformIndex);
