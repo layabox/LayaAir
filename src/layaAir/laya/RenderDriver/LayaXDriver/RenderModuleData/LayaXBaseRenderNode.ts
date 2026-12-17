@@ -193,9 +193,29 @@ export class LayaXBaseRenderNode implements IBaseRenderNode {
     public get additionShaderData(): Map<string, ShaderData> { return this._additionShaderData; }
     public set additionShaderData(value: Map<string, ShaderData>) {
         this._additionShaderData = value;
-        this._nativeObj.clearAdditionalMap();
-        for (let [key, sd] of this._additionShaderData) {
-            this._nativeObj.addOneAddiionalData(key, (sd as any)._nativeObj);
+        const node = this._nativeObj;
+        // The Map is mutable. Always submit its current contents for comparison
+        // with the live render node, even if the Map itself was reused.
+        if (node.setAdditionalData) {
+            if (value.size === 1 && node.setSingleAdditionalData) {
+                for (const [name, data] of value) {
+                    node.setSingleAdditionalData(name, (data as any)._nativeObj);
+                }
+                return;
+            }
+            const names: string[] = [];
+            const blocks: any[] = [];
+            for (const [name, data] of value) {
+                names.push(name);
+                blocks.push((data as any)._nativeObj);
+            }
+            node.setAdditionalData(names, blocks);
+            return;
+        }
+        // Compatibility with runtimes predating bulk replacement.
+        node.clearAdditionalMap();
+        for (const [name, data] of value) {
+            node.addOneAddiionalData(name, (data as any)._nativeObj);
         }
     }
 
