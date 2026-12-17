@@ -54,7 +54,7 @@ export class Texture2DArrayLoader implements IResourceLoader {
             if (!data)
                 return null;
             if (data.bc7Compression) {
-                const url = AssetDb.inst.getSubAssetURL(task.url, task.uuid, null, "ktx");
+                const url = AssetDb.inst.getSubAssetURL(task.url, task.uuid, "0", "ktx");
                 return task.loader.fetch(url, "arraybuffer", task.progress.createCallback(), task.options).then(buffer => this.loadBC7(buffer));
             }
 
@@ -72,7 +72,7 @@ export class Texture2DArrayLoader implements IResourceLoader {
             let urls = [];
             let basePath: string = URL.getPath(task.url);
             for (let i = textures.length - 1; i >= 0; i--) {
-                urls.unshift(URL.join(basePath, textures[i]));
+                urls.unshift(URL.join(basePath, task.uuid ? URL.getResURLByUUID(textures[i]) : textures[i]));
             }            
             let options = task.options;
             return Promise.all(urls.map((url) => {
