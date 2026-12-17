@@ -799,7 +799,7 @@ export class List extends Box {
         let lineX = (this._isVertical ? this.repeatX : this.repeatY);
         //let lineY = (this._isVertical ? this.repeatY : this.repeatX);
         let pos = Math.floor(cellIndex / lineX) * this._cellSize;
-        this._isVertical ? cell._y = pos : cell.x = pos;
+        this._isVertical ? cell.y = pos : cell.x = pos;
     }
 
     /**
