@@ -201,6 +201,9 @@ export class Bridge3DCamera extends Camera {
         this._applyViewProject(viewMat, this.projectionMatrix, context.invertY);
         this._contextApply(context);
 
+        // Bridge 不经过 Camera._preRenderMainPass，需在收集渲染节点前更新逐相机标记。
+        Camera._updateMark++;
+
         // 3. 委托 process 处理完整流程（对标 Camera.render → _Render3DProcess.fowardRender）
         this._bridge3DRenderProcess.fowardRender(context._contextOBJ, this);
     }
