@@ -181,7 +181,8 @@ export class Bridge3DCamera extends Camera {
      * 重写Camera.render()，匹配Scene3D Camera.render()的流程：
      *   1. 上下文设置
      *   2. 相机准备（无条件，保证UBO始终有效）
-     *   3. 委托 process.fowardRender（context准备+元素收集+阴影）
+     *   3. 通知组件按共享相机更新可见性
+     *   4. 委托 process.fowardRender（context准备+元素收集+阴影）
      *
      * @param scene 场景对象
      */
@@ -201,10 +202,20 @@ export class Bridge3DCamera extends Camera {
         this._applyViewProject(viewMat, this.projectionMatrix, context.invertY);
         this._contextApply(context);
 
+        // 3. 每个共享相机提交一次可见性回调，不依赖阴影或编辑器的场景相机。
+        const previousCamera = scene.cullInfoCamera;
+        if (previousCamera !== this)
+            scene._setCullCamera(this);
+        scene._componentDriver.callPreRender();
+        if (scene.destroyed) return;
+        if (scene.cullInfoCamera !== previousCamera)
+            scene._setCullCamera(previousCamera);
+        if (this.destroyed) return;
+
         // Bridge 不经过 Camera._preRenderMainPass，需在收集渲染节点前更新逐相机标记。
         Camera._updateMark++;
 
-        // 3. 委托 process 处理完整流程（对标 Camera.render → _Render3DProcess.fowardRender）
+        // 4. 委托 process 处理完整流程（对标 Camera.render → _Render3DProcess.fowardRender）
         this._bridge3DRenderProcess.fowardRender(context._contextOBJ, this);
     }
 
