@@ -1186,8 +1186,8 @@ export class Sprite extends Node {
     }
 
     /**
-     * @en Indicates whether the object receives mouse events. The default is false. If you listen to mouse events, this value will be automatically set to true.
-     * @zh 是否接受鼠标事件。默认为 false，如果监听鼠标事件，则会自动设置为 true.
+     * @en The explicit mouse hit-testing setting. A Sprite defaults to Auto and returns false. In Auto mode, registering a mouse event listener enables hit testing for the node and relevant ancestors in Auto mode while the property still returns false. Setting this property to true enables hit testing. Setting it to false explicitly disables hit testing for the node and its descendants. The getter returns true for the enabled mode and false for both Auto and the disabled mode.
+     * @zh 鼠标命中检测的显式配置。Sprite 默认为自动模式，读取值为 false。在自动模式下注册鼠标事件监听会开启本节点及相关自动模式祖先节点的命中检测，属性读取值仍为 false。设置为 true 开启命中检测，设置为 false 显式关闭本节点及其所有子节点的命中检测。开启模式返回 true，自动和关闭模式均返回 false。
      */
     get mouseEnabled(): boolean {
         return this._mouseState === 2;
