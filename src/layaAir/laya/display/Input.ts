@@ -324,7 +324,13 @@ export class Input extends Text {
         if (this._focus !== value) {
             if (value) {
                 if ((input as any).target) {
-                    (input as any).target._focusOut();
+                    const isMiniGame = ILaya.Browser._isMiniGame || (LayaEnv.isConch && Input.isAppUseNewInput);
+                    if (!isMiniGame && (input as any).target._type !== this._type) {
+                        (input as any).target.focus = false;
+                        this._setInputMethod();
+                    } else {
+                        (input as any).target._focusOut();
+                    }
                 } else {
                     this._setInputMethod();
                 }
@@ -344,15 +350,34 @@ export class Input extends Text {
     }
 
     private _setInputMethod(): void {
+        const isMiniGame = ILaya.Browser._isMiniGame || (LayaEnv.isConch && Input.isAppUseNewInput);
+
+        // 安卓 / 鸿蒙的安全键盘问题：
+        // 如果设置过 type='password' 则会弹安全键盘，
+        // 就算以后设置 type='text' 还是会弹安全键盘，因此需要重新生成 input 元素
+        // 小游戏使用原生键盘接口而非 DOM <input>，跳过重建并避免误触发 blur()/hideKeyboard()
+        const needRecreate = !this._multiline && !isMiniGame && (
+            ILaya.Browser.onAndroid ||
+            ILaya.Browser.onOpenHarmonyOS ||
+            (!ILaya.Browser.onIOS && Input.input && Input.input.type !== this._type)
+        );
+        if (needRecreate && Input.input) {
+            (Input.input as any).target = null;
+            if (ILaya.Browser.document.activeElement === Input.input) {
+                Input.input.blur && Input.input.blur();
+            }
+        }
+
         Input.input.parentElement && (Input.inputContainer.removeChild(Input.input));
         Input.area.parentElement && (Input.inputContainer.removeChild(Input.area));
 
-        // 安卓的安全键盘的问题；
-        // 如果设置type='password' 则会弹安全键盘
-        // 就算以后设置type='text' 还是会弹安全键盘，所以对于安卓，干脆全部重新生成
-        if (ILaya.Browser.onAndroid) {
+        if (needRecreate) {
             Input.input = Input.inputElement = ILaya.Browser.createElement('input');
             Input._initInput(Input.input);
+        }
+
+        if (!this._multiline && Input.input) {
+            Input.input.type = this._type;
         }
 
         Input.inputElement = (this._multiline ? Input.area : Input.input);
@@ -366,7 +391,7 @@ export class Input extends Text {
         InputManager.isTextInputting = true;
         var input = this.nativeInput;
 
-        Input.input && (Input.input.type = this._type);		// 设置input控件的 password
+        !this._multiline && Input.input && (Input.input.type = this._type);		// 设置input控件的 password
 
         this._focus = true;
 
