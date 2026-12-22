@@ -2209,7 +2209,8 @@ export class Sprite extends Node {
                     || this._drawOriRT === RenderTexture2D._empty
                     || this._subpassUpdateFlag
                     || flag & RepaintFlag.UpdateRT
-                    || (this.transform && this._maskParent)
+                    // 遮罩的绘图命令变化也会改变纹理边界，即使没有变换矩阵。
+                    || this._maskParent
                 ) {
                     this.setSubpassFlag(SubPassFlag.RenderTexture);
                 }

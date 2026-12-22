@@ -48,6 +48,7 @@ function members(relative, names) {
 // unchanged from source. GPU resources and display/component initialization are isolated.
 const context = {
     ...constants, NodeFlags, SlotConst, Transform2DStore,
+    RenderTexture2D: { _empty: {} },
     Pool: load('utils/Pool').Pool,
     Event: { ADDED: 'added', REMOVED: 'removed' },
     ILaya: { stage: { _tranMatrixUpdateList: new Set() } }, Stat: { loopCount: 1 }
@@ -80,6 +81,9 @@ class Sprite extends Node {
     repaint() { this.repaints++; }
     ${members('display/Sprite', ['destroy', '_setParent', '_syncTransParent', 'mask', 'cacheAs', 'globalTrans', 'parent', 'x', 'y'])}
 }
+class RepaintingSprite extends Sprite {
+    ${members('display/Sprite', ['repaint', 'clearRepaint', 'parentRepaint', 'setSubpassFlag', '_needUpdateSubpass', 'transform'])}
+}
 class GWidget extends Sprite {
     constructor() { super(); this._controllers = {}; this._gears = []; }
     ${members('ui2/GWidget', ['destroy'])}
@@ -94,7 +98,7 @@ class SubStructRender {
     }
     ${members('display/Scene2DSpecial/GraphicsRenderPipeline/SubStructRender', ['_updateRenderOffset', '_updateLogicMatrix'])}
 }
-this.classes = { Sprite, GWidget, SubStructRender, Rectangle };
+this.classes = { Sprite, RepaintingSprite, GWidget, SubStructRender, Rectangle };
 `;
 vm.runInNewContext(ts.transpileModule(code, {
     compilerOptions: { target: ts.ScriptTarget.ES2020 }
@@ -130,6 +134,35 @@ function unlinked(owner, mask) {
     assert.equal(owner._renderType & constants.SpriteConst.MASK, 0);
     assert.equal(mask.cacheAs, 'none');
 }
+
+test('repainting an untransformed mask refreshes its own cached bounds as well as its owner', () => {
+    fixture();
+    const stage = { _graphicUpdateList: new Set(), _subpassUpdateList: new Set() };
+    function sprite() {
+        return Object.assign(new context.classes.RepaintingSprite(), {
+            stage, displayedInStage: true, _struct: { enabled: true, setRepaint() {} }
+        });
+    }
+    const owner = sprite(), mask = sprite(), plain = sprite();
+    owner.mask = mask;
+    plain.cacheAs = 'bitmap';
+
+    // First render completed: all three already have nonempty render textures.
+    for (const sp of [owner, mask, plain]) {
+        sp._drawOriRT = {};
+        sp._subpassUpdateFlag = 0;
+        sp.clearRepaint();
+    }
+    stage._subpassUpdateList.clear();
+    stage._graphicUpdateList.clear();
+    assert.ok(!mask.transform);
+    mask.repaint(); // Graphics._commitCommandsChanged calls repaint without a flag.
+    plain.repaint();
+    assert.ok(mask._subpassUpdateFlag & constants.SubPassFlag.RenderTexture);
+    assert.ok(stage._subpassUpdateList.has(mask));
+    assert.ok(stage._subpassUpdateList.has(owner));
+    assert.ok(!stage._subpassUpdateList.has(plain));
+});
 
 for (const ownerFirst of [true, false]) {
     test('nested GWidget scene destroys sibling masks, owner first=' + ownerFirst, () => {
