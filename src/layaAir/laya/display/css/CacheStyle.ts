@@ -86,8 +86,11 @@ export class CacheStyle {
         this.maskParent = null;
         if (this.cacheRect) this.cacheRect.recover();
         this.cacheRect = null;
+        this.renderTexture = null;
+        this.renderTexOffx = 0;
+        this.renderTexOffy = 0;
         this.cacheInfo.reset();
-        return this
+        return this;
     }
 
     /**
