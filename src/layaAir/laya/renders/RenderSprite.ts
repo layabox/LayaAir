@@ -312,15 +312,20 @@ export class RenderSprite {
     _renderNextToCacheRT(sprite: Sprite, context: Context, marginLeft = 0, marginTop = 0, marginRight = 0, marginBottom = 0) {
         var _cacheStyle = sprite._getCacheStyle();
         if (sprite._needRepaint() || !_cacheStyle.renderTexture || ILaya.stage.isGlobalRepaint()) {
-            if (_cacheStyle.renderTexture) {
-                _cacheStyle.renderTexture.destroy();//TODO 优化， 如果大小相同，可以重复利用
-            }
+            let oldRT = _cacheStyle.renderTexture;
+            let canReuseRT = !!oldRT && !oldRT.destroyed
+                && marginLeft === 0 && marginTop === 0 && marginRight === 0 && marginBottom === 0
+                && !sprite.mask
+                && (!sprite.filters || sprite.filters.length === 0);
             //如果需要构造RenderTexture
             // 先计算需要的texuture的大小。
             let scaleInfo = sprite._cacheStyle._calculateCacheRect(sprite, "bitmap"/*sprite._cacheStyle.cacheAs*/, 0, 0);
             //tRec相当于贴图在sprite坐标系下的位置
             let tRec = _cacheStyle.cacheRect;
             if (tRec.width <= 0 || tRec.height <= 0) {
+                if (oldRT && !oldRT.destroyed) {
+                    oldRT.destroy();
+                }
                 //什么也没渲染，注意设置rt为null，后面会判断
                 _cacheStyle.renderTexture = null;
                 return false;
@@ -332,9 +337,17 @@ export class RenderSprite {
             //且抗锯齿/描边外延会紧贴 RT 边界。四周各补 2px 透明边避免内容被裁切，
             //同时 tRec 同步平移，保证 blit 回贴仍为 1:1 像素映射。
             const cachePad = 2;
-            let w = tRec.width * scaleInfo.x + marginLeft + marginRight + cachePad * 2;  //,
+            let w = tRec.width * scaleInfo.x + marginLeft + marginRight + cachePad * 2;
             let h = tRec.height * scaleInfo.y + marginTop + marginBottom + cachePad * 2;
-            let rt = new RenderTexture2D(w, h, RenderTargetFormat.R8G8B8A8);
+            let rt: RenderTexture2D;
+            if (canReuseRT && oldRT.width === w && oldRT.height === h && oldRT.getColorFormat() === RenderTargetFormat.R8G8B8A8) {
+                rt = oldRT;
+            } else {
+                if (oldRT && !oldRT.destroyed) {
+                    oldRT.destroy();
+                }
+                rt = new RenderTexture2D(w, h, RenderTargetFormat.R8G8B8A8);
+            }
             let ctx = new Context();
             ctx.copyState(context);
             ctx.size(w, h);
