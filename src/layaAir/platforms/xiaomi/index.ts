@@ -3,6 +3,7 @@ import { _WebSocket } from "../../laya/net/WebSocket";
 import { PAL } from "../../laya/platform/PlatformAdapters";
 import { Browser } from "../../laya/utils/Browser";
 import { MgBrowserAdapter } from "../minigame/MgBrowserAdapter";
+import "./XiaomiStorageAdapter";
 
 MgBrowserAdapter.beforeInit = function () {
     Config.useWebGL2 = false;
