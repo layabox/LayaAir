@@ -1,14 +1,26 @@
 #include "Sprite2DShaderInfo.glsl";
-uniform vec4 u_clipMatDir;
-uniform vec2 u_clipMatPos;// 这个是全局的，不用再应用矩阵了。
+#ifndef NO_CLIP
+    uniform vec4 u_clipMatDir;
+    uniform vec2 u_clipMatPos;// 这个是全局的，不用再应用矩阵了。
+#endif
 uniform vec2 u_size;
 uniform float u_VertAlpha;
-varying vec2 v_cliped;
+#if !defined(NO_CLIP) || !defined(LAYA_BUILTIN_2D_SHADER)
+    #if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER) && defined(GL_FRAGMENT_PRECISION_HIGH)
+        varying highp vec2 v_cliped;
+    #else
+        varying vec2 v_cliped;
+    #endif
+#endif
 #ifdef WORLDMAT
     uniform mat4 u_mmat;
     vec4 transedPos;
 #endif
-varying vec4 v_color;
+#if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER)
+    varying mediump vec4 v_color;
+#else
+    varying vec4 v_color;
+#endif
 
 
 #if defined(PRIMITIVEMESH)
@@ -18,20 +30,26 @@ varying vec4 v_color;
     void getVertexInfo(inout vertexInfo info){
         info.color = a_attribColor;
         info.color.a*=u_VertAlpha;
-        float clipw = length(u_clipMatDir.xy);
-        float cliph = length(u_clipMatDir.zw);
-        #ifdef WORLDMAT
-            vec2 clippos = transedPos.xy - u_clipMatPos.xy;
+        #ifdef NO_CLIP
+            #if !defined(LAYA_BUILTIN_2D_SHADER)
+                info.cliped = vec2(0.5,0.5);
+            #endif
         #else
-        vec2 clippos = a_position.xy - u_clipMatPos.xy;	//pos已经应用矩阵了，为了减的有意义，clip的位置也要缩放
-        #endif
+            float clipw = length(u_clipMatDir.xy);
+            float cliph = length(u_clipMatDir.zw);
+            #ifdef WORLDMAT
+                vec2 clippos = transedPos.xy - u_clipMatPos.xy;
+            #else
+            vec2 clippos = a_position.xy - u_clipMatPos.xy;	//pos已经应用矩阵了，为了减的有意义，clip的位置也要缩放
+            #endif
 
-        if(clipw>20000. && cliph>20000.)
-            info.cliped = vec2(0.5,0.5);
-        else {
-            //clipdir是带缩放的方向，由于上面clippos是在缩放后的空间计算的，所以需要把方向先normalize一下
-            info.cliped =vec2( dot(clippos,u_clipMatDir.xy)/clipw/clipw, dot(clippos,u_clipMatDir.zw)/cliph/cliph);
-        }
+            if(clipw>20000. && cliph>20000.)
+                info.cliped = vec2(0.5,0.5);
+            else {
+                //clipdir是带缩放的方向，由于上面clippos是在缩放后的空间计算的，所以需要把方向先normalize一下
+                info.cliped =vec2( dot(clippos,u_clipMatDir.xy)/clipw/clipw, dot(clippos,u_clipMatDir.zw)/cliph/cliph);
+            }
+        #endif
     }
 
     void getPosition(inout vec4 pos){
@@ -54,8 +72,17 @@ varying vec4 v_color;
         uniform mat4 u_MvpMatrix;
     #endif
 
-    varying vec4 v_texcoordAlpha;
-    varying float v_useTex;
+    #if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER)
+        #if defined(GL_FRAGMENT_PRECISION_HIGH)
+            varying highp vec2 v_texcoordAlpha;
+        #else
+            varying vec2 v_texcoordAlpha;
+        #endif
+        varying mediump float v_useTex;
+    #else
+        varying vec4 v_texcoordAlpha;
+        varying float v_useTex;
+    #endif
 
     void getVertexInfo(inout vertexInfo info){
        	//texcoordAlpha
@@ -68,20 +95,26 @@ varying vec4 v_color;
         info.useTex = a_attribFlags.r;
 
         //clip
-    	float clipw = length(u_clipMatDir.xy);
-    	float cliph = length(u_clipMatDir.zw);
-	    vec2 clpos = u_clipMatPos.xy;
-        #ifdef WORLDMAT
-            vec2 clippos = transedPos.xy - clpos;
+        #ifdef NO_CLIP
+            #if !defined(LAYA_BUILTIN_2D_SHADER)
+                info.cliped = vec2(0.5,0.5);
+            #endif
         #else
-        vec2 clippos = a_posuv.xy - clpos;	//pos已经应用矩阵了，为了减的有意义，clip的位置也要缩放
+            float clipw = length(u_clipMatDir.xy);
+            float cliph = length(u_clipMatDir.zw);
+            vec2 clpos = u_clipMatPos.xy;
+            #ifdef WORLDMAT
+                vec2 clippos = transedPos.xy - clpos;
+            #else
+            vec2 clippos = a_posuv.xy - clpos;	//pos已经应用矩阵了，为了减的有意义，clip的位置也要缩放
+            #endif
+            if(clipw>20000. && cliph>20000.)
+                info.cliped = vec2(0.5,0.5);
+            else {
+                //转成0到1之间。/clipw/clipw 表示clippos与normalize之后的clip朝向点积之后，再除以clipw
+                info.cliped = vec2( dot(clippos,u_clipMatDir.xy)/clipw/clipw, dot(clippos,u_clipMatDir.zw)/cliph/cliph);
+            }
         #endif
-        if(clipw>20000. && cliph>20000.)
-            info.cliped = vec2(0.5,0.5);
-        else {
-            //转成0到1之间。/clipw/clipw 表示clippos与normalize之后的clip朝向点积之后，再除以clipw
-            info.cliped = vec2( dot(clippos,u_clipMatDir.xy)/clipw/clipw, dot(clippos,u_clipMatDir.zw)/cliph/cliph);
-        }
     }
 
     void getPosition(inout vec4 glPosition){

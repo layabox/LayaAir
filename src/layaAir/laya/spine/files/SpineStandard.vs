@@ -1,4 +1,5 @@
 #define SHADER_NAME SpineStandardVS
+#define LAYA_BUILTIN_2D_SHADER
 #include "SpineVertex.glsl"
 
 void main()

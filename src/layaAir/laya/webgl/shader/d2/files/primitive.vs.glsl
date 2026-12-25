@@ -1,4 +1,5 @@
 #define SHADER_NAME PrimitiveVS2D
+#define LAYA_BUILTIN_2D_SHADER
 #include "Sprite2DVertex.glsl";
 
 
@@ -15,7 +16,9 @@ void main(){
 	
 	//Update 
 	v_color = info.color;
-	v_cliped = info.cliped;
+	#ifndef NO_CLIP
+		v_cliped = info.cliped;
+	#endif
 	
 	gl_Position = pos;
 }

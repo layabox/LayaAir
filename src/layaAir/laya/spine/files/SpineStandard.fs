@@ -1,4 +1,8 @@
 #define SHADER_NAME SpineStandardFS
+#define LAYA_BUILTIN_2D_SHADER
+#if defined(MEDIUMP_2D)
+precision mediump float;
+#endif
 #include "SpineFragment.glsl"
 
 #ifdef COLOR_FILTER

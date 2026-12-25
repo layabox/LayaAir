@@ -58,6 +58,17 @@ export class WebGLRenderelement2D implements IRenderElement2D {
             if (this.materialShaderData)
                 comDef.addDefineDatas(this.materialShaderData._defineDatas);
 
+            if (!ShaderDefines2D.enableNoClip && ShaderDefines2D.NO_CLIP) {
+                comDef.remove(ShaderDefines2D.NO_CLIP);
+            }
+            if (ShaderDefines2D.MEDIUMP_2D) {
+                if (ShaderDefines2D.enableMediumpFrag) {
+                    comDef.add(ShaderDefines2D.MEDIUMP_2D);
+                } else {
+                    comDef.remove(ShaderDefines2D.MEDIUMP_2D);
+                }
+            }
+
             var shaderIns = pass.withCompile(comDef, true) as WebGLShaderInstance;
             this._shaderInstances.add(shaderIns);
         }

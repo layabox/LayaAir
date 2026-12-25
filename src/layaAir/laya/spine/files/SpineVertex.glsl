@@ -43,8 +43,10 @@
     }
 #endif
 
+#ifndef NO_CLIP
 uniform vec4 u_clipMatDir;
 uniform vec2 u_clipMatPos;// 这个是全局的，不用再应用矩阵了。
+#endif
 uniform vec2 u_size;
 
 
@@ -55,9 +57,24 @@ uniform vec2 u_size;
 // #endif //GPU_INSTANCE
 uniform vec4 u_color;
 
-varying vec2 vUv;
-varying vec4 vColor;
-varying vec2 v_cliped;
+#if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER)
+    #if defined(GL_FRAGMENT_PRECISION_HIGH)
+        varying highp vec2 vUv;
+    #else
+        varying vec2 vUv;
+    #endif
+    varying mediump vec4 vColor;
+#else
+    varying vec2 vUv;
+    varying vec4 vColor;
+#endif
+#if !defined(NO_CLIP) || !defined(LAYA_BUILTIN_2D_SHADER)
+    #if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER) && defined(GL_FRAGMENT_PRECISION_HIGH)
+        varying highp vec2 v_cliped;
+    #else
+        varying vec2 v_cliped;
+    #endif
+#endif
 
 vec4 getSpinePos(){
 
@@ -93,6 +110,7 @@ vec4 getSpinePos(){
 }
 
 
+#ifndef NO_CLIP
 vec2 getClipedInfo(vec2 screenPos){
     vec2 cliped;
     float clipw = length(u_clipMatDir.xy);
@@ -106,6 +124,7 @@ vec2 getClipedInfo(vec2 screenPos){
     }
     return cliped;
 }
+#endif
 
 vec4 getScreenPos(vec4 pos){
     #ifdef GPU_INSTANCE
@@ -117,7 +136,13 @@ vec4 getScreenPos(vec4 pos){
     #endif
     float x=up.x*pos.x+up.y*pos.y+up.z;
     float y=down.x*pos.x+down.y*pos.y+down.z;
-    v_cliped = getClipedInfo(vec2(x,y));
+    #ifdef NO_CLIP
+        #if !defined(LAYA_BUILTIN_2D_SHADER)
+            v_cliped = vec2(0.5,0.5);
+        #endif
+    #else
+        v_cliped = getClipedInfo(vec2(x,y));
+    #endif
     return vec4((x/u_size.x-0.5)*2.0,(0.5-y/u_size.y)*2.0,pos.z,1.0);
 }
 

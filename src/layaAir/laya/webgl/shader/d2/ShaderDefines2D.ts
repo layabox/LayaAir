@@ -35,6 +35,22 @@ export class ShaderDefines2D {
     static TEXTURESHADER: ShaderDefine;
     /**@internal */
     static PRIMITIVESHADER: ShaderDefine;
+    /**@internal */
+    static NO_CLIP: ShaderDefine;
+    /**@internal */
+    static MEDIUMP_2D: ShaderDefine;
+
+    /** 是否对无裁剪的 2D/Spine 绘制启用 NO_CLIP 变体，消除片元无条件 discard 与顶点裁剪计算 */
+    static enableNoClip: boolean = true;
+    /** 是否对内置 2D/Spine 片元着色器启用 mediump（颜色 FP16 计算、UV/裁剪保持 highp） */
+    static enableMediumpFrag: boolean = true;
+
+    /**
+     * 判断当前裁剪矩阵是否等价于无裁剪状态（与 Sprite2DVertex / SpineVertex 中 `length(u_clipMatDir.xy) > 20000. && length(u_clipMatDir.zw) > 20000.` 一致）
+     */
+    static isNoClip(a: number, b: number, c: number, d: number): boolean {
+        return (a * a + b * b) > 400000000 && (c * c + d * d) > 400000000;
+    }
 
     /**@internal */
     static UNIFORM_MMAT: number;// mat4 u_mmat
@@ -80,6 +96,8 @@ export class ShaderDefines2D {
 
         ShaderDefines2D.TEXTURESHADER = Shader3D.getDefineByName("TEXTUREVS");
         ShaderDefines2D.PRIMITIVESHADER = Shader3D.getDefineByName("PRIMITIVEMESH");
+        ShaderDefines2D.NO_CLIP = Shader3D.getDefineByName("NO_CLIP");
+        ShaderDefines2D.MEDIUMP_2D = Shader3D.getDefineByName("MEDIUMP_2D");
 
         ShaderDefines2D.initSprite2DCommandEncoder();
     }
