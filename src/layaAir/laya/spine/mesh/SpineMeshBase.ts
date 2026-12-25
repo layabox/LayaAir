@@ -132,13 +132,28 @@ export abstract class SpineMeshBase {
         let ib = this.ib;
         let vblen = this.verticesLength * 4;
         let iblen = this.indicesLength * 2;
+        if (vblen <= 0 || iblen <= 0) {
+            this.geo.clearRenderParams();
+            this.element.geometry = this.geo;
+            return;
+        }
 
-        vb.setDataLength(vblen);
-        vb.setData(this.vertexArray.buffer, 0, this.vertexArray.byteOffset, vblen)
-        ib._setIndexDataLength(iblen);
-        ib._setIndexData(new Uint16Array(this.indexArray.buffer, this.indexArray.byteOffset, iblen / 2), 0)
+        if (typeof vb.setDataWithResize === "function") {
+            vb.setDataWithResize(this.vertexArray, 0, vblen);
+        }
+        else {
+            vb.setDataLength(vblen);
+            vb.setData(this.vertexArray.buffer, 0, this.vertexArray.byteOffset, vblen);
+        }
+        if (typeof ib._setIndexDataWithResize === "function") {
+            ib._setIndexDataWithResize(this.indexArray, 0, this.indicesLength);
+        }
+        else {
+            ib._setIndexDataLength(iblen);
+            ib._setIndexData(this.indexArray.subarray(0, this.indicesLength), 0);
+        }
         this.geo.clearRenderParams();
-        this.geo.setDrawElemenParams(iblen / 2, 0);
+        this.geo.setDrawElemenParams(this.indicesLength, 0);
         this.element.geometry = this.geo;
         //graphics.drawGeo(this.geo, this.material);
     }

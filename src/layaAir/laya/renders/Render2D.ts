@@ -12,6 +12,7 @@ import { Material } from "../resource/Material";
 import { RenderTexture2D } from "../resource/RenderTexture2D";
 import { Stat } from "../utils/Stat";
 import { Value2D } from "../webgl/shader/d2/value/Value2D";
+import { MeshQuadTexture } from "../webgl/utils/MeshQuadTexture";
 import { RenderState2D } from "../webgl/utils/RenderState2D";
 
 export interface ISprite2DGeometry {
@@ -53,6 +54,25 @@ export abstract class Render2D {
  */
 export class Render2DSimple extends Render2D {
     static rendercontext2D: IRenderContext2D;
+    /**
+     * @en C1a: Upload 2D dynamic VB via single gl.bufferData (setDataWithResize) while keeping ARRAY_BUFFER bind cache.
+     * Set false to fall back to B4 two-step upload (setDataLength + setData) for A/B testing.
+     * @zh C1a：2D 动态 VB 使用单次 gl.bufferData（setDataWithResize）并保留 ARRAY_BUFFER 绑定缓存。
+     * 设为 false 可实时回退到 B4 两段式上传（setDataLength + setData）便于真机对照。
+     */
+    static useSingleVBUpload: boolean = true;
+    /**
+     * @en C1b: Upload 2D dynamic IB via single gl.bufferData (_setIndexDataWithResize) on every draw (always dynamically orphaned, never static-shared).
+     * Set false to fall back to B4 two-step dynamic IB upload (_setIndexDataLength + _setIndexData) for A/B testing.
+     * @zh C1b：2D 动态 IB 每次 draw 仍动态孤儿化重传（绝不跨 draw 静态复用），合并为单次 gl.bufferData（_setIndexDataWithResize）。
+     * 设为 false 可实时回退到 B4 两段式动态 IB 上传便于真机对照。
+     */
+    static useSingleDynamicIBUpload: boolean = true;
+    /**
+     * @en C1c: Reuse cached Uint16Array subarray views of MeshQuadTexture._fixib for common quad counts (1..64) to avoid per-draw view allocation.
+     * @zh C1c：复用 MeshQuadTexture._fixib 常见四边数（1..64）的 Uint16Array 子视图，减少每 draw 临时视图分配。
+     */
+    static useQuadIBViewCache: boolean = true;
     //private geo: IRenderGeometryElement;
     private _renderElement: IRenderElement2D;
     private static _geoMap:{[key:number]:IRenderGeometryElement}={}
@@ -129,17 +149,40 @@ export class Render2DSimple extends Render2D {
     }
 
     draw(mesh2d: ISprite2DGeometry, vboff: number, vblen: number, iboff: number, iblen: number, mtl: Value2D, customMaterial: Material): void {
+        if (vblen <= 0 || iblen <= 0) {
+            return;
+        }
         Stat.draw2D++;
         let geo = this.getGeo(mesh2d.vertexDeclarition);
-        let mesh = geo.bufferState
+        let mesh = geo.bufferState;
         let vb = mesh._vertexBuffers[0];
         let ib = mesh._bindedIndexBuffer;
-        vb.setDataLength(vblen);
-        vb.setData(mesh2d.vbBuffer, vboff, 0, vblen)
-        ib._setIndexDataLength(iblen)
-        ib._setIndexData(new Uint16Array(mesh2d.ibBuffer, iboff, iblen / 2), 0)
+        if (Render2DSimple.useSingleVBUpload && vboff === 0 && typeof vb.setDataWithResize === "function") {
+            vb.setDataWithResize(mesh2d.vbBuffer, 0, vblen);
+        }
+        else {
+            vb.setDataLength(vblen);
+            vb.setData(mesh2d.vbBuffer, vboff, 0, vblen);
+        }
+
+        let indexCount = iblen >> 1;
+        let ibView: Uint16Array = null;
+        if (Render2DSimple.useQuadIBViewCache && iboff === 0 && MeshQuadTexture._fixib && mesh2d.ibBuffer === MeshQuadTexture._fixib.buffer) {
+            ibView = MeshQuadTexture.getFixIBSlice(indexCount);
+        }
+        if (!ibView) {
+            ibView = new Uint16Array(mesh2d.ibBuffer, iboff, indexCount);
+        }
+
+        if (Render2DSimple.useSingleDynamicIBUpload && typeof ib._setIndexDataWithResize === "function") {
+            ib._setIndexDataWithResize(ibView, 0, indexCount);
+        }
+        else {
+            ib._setIndexDataLength(iblen);
+            ib._setIndexData(ibView, 0);
+        }
         geo.clearRenderParams();
-        geo.setDrawElemenParams(iblen / 2, 0);
+        geo.setDrawElemenParams(indexCount, 0);
 
         //Material??
         let mat: Material = customMaterial;

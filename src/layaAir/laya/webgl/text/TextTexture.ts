@@ -1,6 +1,5 @@
 import { RenderInfo } from "../../renders/RenderInfo"
 import { CharRenderInfo } from "./CharRenderInfo"
-import { ILaya } from "../../../ILaya";
 import { Texture2D } from "../../resource/Texture2D";
 import { TextureFormat } from "../../RenderEngine/RenderEnum/TextureFormat";
 import { FilterMode } from "../../RenderEngine/RenderEnum/FilterMode";
@@ -18,6 +17,8 @@ export class TextTexture extends Texture2D {
     private static poolLen = 0;
     private static cleanTm = 0;
     static EVENT_REUSE='texture_recycling'
+    /**@internal */
+    static _textAtlasGen: number = 0;
 
     /**@internal */
     _discardTm = 0;			//释放的时间。超过一定时间会被真正删除
@@ -119,8 +120,9 @@ export class TextTexture extends Texture2D {
     }
 
     discard(): void {
-        // 文字贴图的释放要触发全局cacheas normal无效
-        ILaya.stage.setGlobalRepaint();
+        // 文字贴图的释放仅需触发 cacheAs="normal" 失效，
+        // cacheAs="bitmap" 与 mask 的 RT 已烘焙文字像素，避免触发全局重绘误杀
+        TextTexture._textAtlasGen++;
         // 不再使用问题贴图的重用，否则会有内容清理问题
         this.destroy();
         return;

@@ -312,15 +312,20 @@ export class RenderSprite {
     _renderNextToCacheRT(sprite: Sprite, context: Context, marginLeft = 0, marginTop = 0, marginRight = 0, marginBottom = 0) {
         var _cacheStyle = sprite._getCacheStyle();
         if (sprite._needRepaint() || !_cacheStyle.renderTexture || ILaya.stage.isGlobalRepaint()) {
-            if (_cacheStyle.renderTexture) {
-                _cacheStyle.renderTexture.destroy();//TODO 优化， 如果大小相同，可以重复利用
-            }
+            let oldRT = _cacheStyle.renderTexture;
+            let canReuseRT = !!oldRT && !oldRT.destroyed
+                && marginLeft === 0 && marginTop === 0 && marginRight === 0 && marginBottom === 0
+                && !sprite.mask
+                && (!sprite.filters || sprite.filters.length === 0);
             //如果需要构造RenderTexture
             // 先计算需要的texuture的大小。
             let scaleInfo = sprite._cacheStyle._calculateCacheRect(sprite, "bitmap"/*sprite._cacheStyle.cacheAs*/, 0, 0);
             //tRec相当于贴图在sprite坐标系下的位置
             let tRec = _cacheStyle.cacheRect;
             if (tRec.width <= 0 || tRec.height <= 0) {
+                if (oldRT && !oldRT.destroyed) {
+                    oldRT.destroy();
+                }
                 //什么也没渲染，注意设置rt为null，后面会判断
                 _cacheStyle.renderTexture = null;
                 return false;
@@ -328,9 +333,21 @@ export class RenderSprite {
             //计算cache画布的大小
             Stat.canvasBitmap++;
 
-            let w = tRec.width * scaleInfo.x + marginLeft + marginRight;  //,
-            let h = tRec.height * scaleInfo.y + marginTop + marginBottom;
-            let rt = new RenderTexture2D(w, h, RenderTargetFormat.R8G8B8A8);
+            //overscan: _calculateCacheRect 会对小数 bounds 做 floor，内容右/下沿最多可被裁 ~2px，
+            //且抗锯齿/描边外延会紧贴 RT 边界。四周各补 2px 透明边避免内容被裁切，
+            //同时 tRec 同步平移，保证 blit 回贴仍为 1:1 像素映射。
+            const cachePad = 2;
+            let w = tRec.width * scaleInfo.x + marginLeft + marginRight + cachePad * 2;
+            let h = tRec.height * scaleInfo.y + marginTop + marginBottom + cachePad * 2;
+            let rt: RenderTexture2D;
+            if (canReuseRT && oldRT.width === w && oldRT.height === h && oldRT.getColorFormat() === RenderTargetFormat.R8G8B8A8) {
+                rt = oldRT;
+            } else {
+                if (oldRT && !oldRT.destroyed) {
+                    oldRT.destroy();
+                }
+                rt = new RenderTexture2D(w, h, RenderTargetFormat.R8G8B8A8);
+            }
             let ctx = new Context();
             ctx.copyState(context);
             ctx.size(w, h);
@@ -346,9 +363,17 @@ export class RenderSprite {
                 所以为了rt能正确的包含节点的渲染效果，应该偏移一下节点再渲染，具体就是取节点在rt坐标系下的值
                 当使用这个rt的时候，要反向偏移，即偏移rt在节点坐标系下的值
             */
-            tRec.x -= marginLeft;   //margin要算到偏移中
-            tRec.y -= marginTop;
-            this._next._fun(sprite, ctx, -tRec.x, -tRec.y);
+            let offX = tRec.x - marginLeft - cachePad;   //margin和cachePad要算到偏移中
+            let offY = tRec.y - marginTop - cachePad;
+            this._next._fun(sprite, ctx, -offX, -offY);
+            /*
+                注意：若当前节点同时带有 mask，_next._fun 执行的正是 _mask。
+                _mask 内部会重新调用 _calculateCacheRect 并直接修改 _cacheStyle.cacheRect，
+                会将前面减去的 cachePad 偏移冲掉，导致后续 blit 回贴时丢失补偿，使得整体向右下偏移 cachePad(2px)。
+                因此必须在 _next 执行完毕后，强制将计算好的 offX/offY 写回 _cacheStyle.cacheRect。
+            */
+            _cacheStyle.cacheRect.x = offX;
+            _cacheStyle.cacheRect.y = offY;
             ctx.endRender();
             Render2DSimple.rendercontext2D.invertY = tempY;
             //临时，恢复
@@ -380,7 +405,14 @@ export class RenderSprite {
             var tRec = _cacheStyle.cacheRect;
             context._material = sprite.graphics.material;
             let rt = _cacheStyle.renderTexture;
-            rt && context._drawRenderTexture(rt, x + tRec.x, y + tRec.y, rt.width, rt.height, null, 1, [0, 1, 1, 1, 1, 0, 0, 0]);
+            if (rt) {
+                // 回贴按设备像素对齐（与文本直绘的 drawTexAlign 一致），
+                // 避免节点/父链位于小数坐标时整张 RT 被双线性重采样导致模糊。
+                let preAlign = context.drawTexAlign;
+                context.drawTexAlign = true;
+                context._drawRenderTexture(rt, x + tRec.x, y + tRec.y, rt.width, rt.height, null, 1, [0, 1, 1, 1, 1, 0, 0, 0]);
+                context.drawTexAlign = preAlign;
+            }
             context._material = null;
         } else {
             if (!RenderSprite.cacheNormalEnable) {
@@ -542,9 +574,11 @@ export class RenderSprite {
         let cache = sprite._getCacheStyle();
         //由于mask必须是sprite的子，因此mask变了必然导致sprite的重绘，所以就不缓存多个rt了
         if (sprite._needRepaint() || !cache.renderTexture || cache.renderTexture.destroyed || ILaya.stage.isGlobalRepaint()) {
-            if (cache.renderTexture) {
-                cache.renderTexture.destroy();//TODO 优化， 如果大小相同，可以重复利用
-            }
+            let oldRT = cache.renderTexture;
+            let canReuseRT = !!oldRT && !oldRT.destroyed
+                && cache.userSetCache !== "bitmap"
+                && !cache.maskParent
+                && (!sprite.filters || sprite.filters.length === 0);
 
             /**
              * 这里比较绕，需要解释一下
@@ -553,8 +587,12 @@ export class RenderSprite {
              */
             sprite._cacheStyle._calculateCacheRect(sprite, "bitmap", 0, 0);
             let spRect_TS = this._spriteRect_TextureSpace.copyFrom(cache.cacheRect);
-            if (spRect_TS.width <= 0 || spRect_TS.height <= 0)
+            if (spRect_TS.width <= 0 || spRect_TS.height <= 0) {
+                if (oldRT && !oldRT.destroyed) {
+                    cache.renderTexture = null;
+                }
                 return;
+            }
             //转到sprite的原始空间
             spRect_TS.x += sprite.pivotX;
             spRect_TS.y += sprite.pivotY;
@@ -581,14 +619,36 @@ export class RenderSprite {
 
             let width1 = x2 - x1;
             let height1 = y2 - y1;
-            if (width1 <= 0 || height1 <= 0) return;
+            if (width1 <= 0 || height1 <= 0) {
+                if (oldRT && !oldRT.destroyed) {
+                    cache.renderTexture = null;
+                }
+                return;
+            }
+
+            let rtW = Math.ceil(width1 - 1e-6);
+            let rtH = Math.ceil(height1 - 1e-6);
+            if (rtW <= 0 || rtH <= 0) {
+                if (oldRT && !oldRT.destroyed) {
+                    cache.renderTexture = null;
+                }
+                return;
+            }
 
             //先渲染mask，避免rt混乱的可能性。这里的ctx目前只是用来恢复rt的
             RenderSprite.RenderToCacheTexture(mask, ctx, 0, 0);
-            let rt = new RenderTexture2D(width1, height1, RenderTargetFormat.R8G8B8A8);
+            let rt: RenderTexture2D;
+            if (canReuseRT && oldRT.width === rtW && oldRT.height === rtH && oldRT.getColorFormat() === RenderTargetFormat.R8G8B8A8) {
+                rt = oldRT;
+            } else {
+                if (oldRT && !oldRT.destroyed) {
+                    cache.renderTexture = null;
+                }
+                rt = new RenderTexture2D(rtW, rtH, RenderTargetFormat.R8G8B8A8);
+            }
             let ctx1 = new Context();
             ctx1.clearBG(0, 0, 0, 0);
-            ctx1.size(width1, height1);
+            ctx1.size(rtW, rtH);
             ctx1.render2D = new Render2DSimple(rt);
             ctx1.startRender();
             ctx1._drawingToTexture = ctx._drawingToTexture;
@@ -617,8 +677,11 @@ export class RenderSprite {
 
         let tex = cache.renderTexture;
         let rect = cache.cacheRect;
+        let preAlign = ctx.drawTexAlign;
+        ctx.drawTexAlign = true;
         ctx._drawRenderTexture(tex,
             x + rect.x, y + rect.y, tex.width, tex.height, null, 1, [0, 1, 1, 1, 1, 0, 0, 0])
+        ctx.drawTexAlign = preAlign;
     }
 }
 

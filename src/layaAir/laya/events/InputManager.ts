@@ -492,8 +492,9 @@ export class InputManager {
             let new_input = (<any>this._touchTarget)['_tf'] || this._touchTarget;
 
             // 新的焦点是Input的情况下，不需要blur；
-            // 不过如果是Input和TextArea之间的切换，还是需要重新弹出输入法；
-            if (new_input.nativeInput && new_input.multiline == pre_input.multiline)
+            // 不过如果是Input和TextArea之间的切换，或者非小游戏环境下input type发生变化（如password与text互切），需要重新弹出输入法；
+            const isMiniGame = Browser._isMiniGame || (Browser.onLayaRuntime && Browser.window && "conchUseWXAdapter" in Browser.window);
+            if (new_input.nativeInput && new_input.multiline == pre_input.multiline && (isMiniGame || new_input.type == pre_input.type))
                 pre_input['_focusOut']();
             else
                 pre_input.focus = false;

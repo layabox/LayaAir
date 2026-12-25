@@ -84,17 +84,23 @@ export class GLBuffer extends GLObject {
         this.setDataLength(this._byteLength);
     }
 
-    setDataLength(srcData: number): void {
+    setDataLength(srcData: number, unbindAfter: boolean = true): void {
         let gl = this._gl;
         this.bindBuffer();
         this._memorychange(srcData);
         this._byteLength = srcData;
         gl.bufferData(this._glTarget, this._byteLength, this._glUsage);
-        this.unbindBuffer();
+        if (unbindAfter) {
+            this.unbindBuffer();
+        }
     }
 
-
-
+    setDataLengthBound(srcData: number): void {
+        let gl = this._gl;
+        this._memorychange(srcData);
+        this._byteLength = srcData;
+        gl.bufferData(this._glTarget, this._byteLength, this._glUsage);
+    }
 
     setData(srcData: ArrayBuffer | ArrayBufferView, offset: number): void {
         let gl = this._gl;
@@ -104,12 +110,50 @@ export class GLBuffer extends GLObject {
         this.unbindBuffer();
     }
 
+    setDataBound(srcData: ArrayBuffer | ArrayBufferView, offset: number): void {
+        let gl = this._gl;
+        gl.bufferSubData(this._glTarget, offset, <ArrayBufferView>srcData);
+        WebGLEngine.instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_GeometryBufferUploadCount, 1);
+    }
+
     setDataEx(srcData: ArrayBuffer | ArrayBufferView, offset: number, length: number): void {
         let gl = this._gl;
         this.bindBuffer();
         gl.bufferSubData(this._glTarget, offset, srcData as ArrayBufferView, 0, length);
         WebGLEngine.instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_GeometryBufferUploadCount, 1);
         this.unbindBuffer();
+    }
+
+    setDataWithResize(srcData: ArrayBuffer | ArrayBufferView, unbindAfter: boolean = false): void {
+        let gl = this._gl;
+        let byteLength = srcData.byteLength;
+        this.bindBuffer();
+        this._memorychange(byteLength);
+        this._byteLength = byteLength;
+        if (byteLength === 0) {
+            gl.bufferData(this._glTarget, 0, this._glUsage);
+        }
+        else {
+            gl.bufferData(this._glTarget, <ArrayBufferView>srcData, this._glUsage);
+        }
+        WebGLEngine.instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_GeometryBufferUploadCount, 1);
+        if (unbindAfter) {
+            this.unbindBuffer();
+        }
+    }
+
+    setDataWithResizeBound(srcData: ArrayBuffer | ArrayBufferView): void {
+        let gl = this._gl;
+        let byteLength = srcData.byteLength;
+        this._memorychange(byteLength);
+        this._byteLength = byteLength;
+        if (byteLength === 0) {
+            gl.bufferData(this._glTarget, 0, this._glUsage);
+        }
+        else {
+            gl.bufferData(this._glTarget, <ArrayBufferView>srcData, this._glUsage);
+        }
+        WebGLEngine.instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_GeometryBufferUploadCount, 1);
     }
 
 
@@ -137,6 +181,12 @@ export class GLBuffer extends GLObject {
     destroy() {
         super.destroy();
         const gl = this._gl;
+        if (this._glTargetType !== BufferTargetType.ELEMENT_ARRAY_BUFFER || !this._engine._GLBindVertexArray) {
+            this.unbindBuffer();
+        }
+        else if (this._engine._getbindBuffer(this._glTargetType) === this) {
+            this._engine._setbindBuffer(this._glTargetType, null);
+        }
         WebGLEngine.instance._addStatisticsInfo(GPUEngineStatisticsInfo.RC_GPUBuffer, -1);
         gl.deleteBuffer(this._glBuffer);
         this._memorychange(0);

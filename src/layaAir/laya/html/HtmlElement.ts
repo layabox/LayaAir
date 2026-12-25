@@ -202,6 +202,7 @@ export class HtmlElement {
             this.obj = null;
         }
         this._attrs = null;
+        this.style.reset();
     }
 
     /**
