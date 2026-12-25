@@ -54,6 +54,10 @@ void main()
     color = scenUnlitFog(color);
 #endif // FOG
 
+#ifndef TRANSPARENT
+    alpha = 1.0;
+#endif // TRANSPARENT
+
     gl_FragColor = vec4(color, alpha);
     gl_FragColor = outputTransform(gl_FragColor);
 }

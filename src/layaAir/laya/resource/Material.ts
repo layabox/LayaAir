@@ -109,6 +109,12 @@ export class Material extends Resource implements IClone {
      * @readonly
      */
     static SHADERDEFINE_ADDTIVEFOG: ShaderDefine;
+    /**
+     * @en Material grade shader macro definition, transparent blending.
+     * @zh 材质级着色器宏定义,透明混合。
+     * @readonly
+     */
+    static SHADERDEFINE_TRANSPARENT: ShaderDefine;
 
     /**
      * @deprecated 请使用Loader.load(url:string, type: ILaya.Loader.MATERIAL)
@@ -130,6 +136,7 @@ export class Material extends Resource implements IClone {
         Material.SHADERDEFINE_ALPHATEST = Shader3D.getDefineByName("ALPHATEST");
         Material.SHADERDEFINE_MAINTEXTURE = Shader3D.getDefineByName("MAINTEXTURE");
         Material.SHADERDEFINE_ADDTIVEFOG = Shader3D.getDefineByName("ADDTIVEFOG");
+        Material.SHADERDEFINE_TRANSPARENT = Shader3D.getDefineByName("TRANSPARENT");
         Material.ALPHATESTVALUE = Shader3D.propertyNameToID("u_AlphaTestValue");
         Shader3D.CULL = Shader3D.propertyNameToID("s_Cull");
         Shader3D.BLEND = Shader3D.propertyNameToID("s_Blend");
@@ -335,6 +342,10 @@ export class Material extends Resource implements IClone {
 
     set blend(value: number) {
         this._shaderValues.setInt(Shader3D.BLEND, value);
+        if (value !== RenderState.BLEND_DISABLE)
+            this._shaderValues.addDefine(Material.SHADERDEFINE_TRANSPARENT);
+        else
+            this._shaderValues.removeDefine(Material.SHADERDEFINE_TRANSPARENT);
     }
 
 
@@ -899,6 +910,10 @@ export class Material extends Resource implements IClone {
      * @param value 要设置的值。
      */
     setIntByIndex(uniformIndex: number, value: number) {
+        if (uniformIndex === Shader3D.BLEND) {
+            this.blend = value;
+            return;
+        }
         this.shaderData.setInt(uniformIndex, value);
     }
 
