@@ -574,9 +574,11 @@ export class RenderSprite {
         let cache = sprite._getCacheStyle();
         //由于mask必须是sprite的子，因此mask变了必然导致sprite的重绘，所以就不缓存多个rt了
         if (sprite._needRepaint() || !cache.renderTexture || cache.renderTexture.destroyed || ILaya.stage.isGlobalRepaint()) {
-            if (cache.renderTexture) {
-                cache.renderTexture.destroy();//TODO 优化， 如果大小相同，可以重复利用
-            }
+            let oldRT = cache.renderTexture;
+            let canReuseRT = !!oldRT && !oldRT.destroyed
+                && cache.userSetCache !== "bitmap"
+                && !cache.maskParent
+                && (!sprite.filters || sprite.filters.length === 0);
 
             /**
              * 这里比较绕，需要解释一下
@@ -585,8 +587,12 @@ export class RenderSprite {
              */
             sprite._cacheStyle._calculateCacheRect(sprite, "bitmap", 0, 0);
             let spRect_TS = this._spriteRect_TextureSpace.copyFrom(cache.cacheRect);
-            if (spRect_TS.width <= 0 || spRect_TS.height <= 0)
+            if (spRect_TS.width <= 0 || spRect_TS.height <= 0) {
+                if (oldRT && !oldRT.destroyed) {
+                    cache.renderTexture = null;
+                }
                 return;
+            }
             //转到sprite的原始空间
             spRect_TS.x += sprite.pivotX;
             spRect_TS.y += sprite.pivotY;
@@ -613,14 +619,36 @@ export class RenderSprite {
 
             let width1 = x2 - x1;
             let height1 = y2 - y1;
-            if (width1 <= 0 || height1 <= 0) return;
+            if (width1 <= 0 || height1 <= 0) {
+                if (oldRT && !oldRT.destroyed) {
+                    cache.renderTexture = null;
+                }
+                return;
+            }
+
+            let rtW = Math.ceil(width1 - 1e-6);
+            let rtH = Math.ceil(height1 - 1e-6);
+            if (rtW <= 0 || rtH <= 0) {
+                if (oldRT && !oldRT.destroyed) {
+                    cache.renderTexture = null;
+                }
+                return;
+            }
 
             //先渲染mask，避免rt混乱的可能性。这里的ctx目前只是用来恢复rt的
             RenderSprite.RenderToCacheTexture(mask, ctx, 0, 0);
-            let rt = new RenderTexture2D(width1, height1, RenderTargetFormat.R8G8B8A8);
+            let rt: RenderTexture2D;
+            if (canReuseRT && oldRT.width === rtW && oldRT.height === rtH && oldRT.getColorFormat() === RenderTargetFormat.R8G8B8A8) {
+                rt = oldRT;
+            } else {
+                if (oldRT && !oldRT.destroyed) {
+                    cache.renderTexture = null;
+                }
+                rt = new RenderTexture2D(rtW, rtH, RenderTargetFormat.R8G8B8A8);
+            }
             let ctx1 = new Context();
             ctx1.clearBG(0, 0, 0, 0);
-            ctx1.size(width1, height1);
+            ctx1.size(rtW, rtH);
             ctx1.render2D = new Render2DSimple(rt);
             ctx1.startRender();
             ctx1._drawingToTexture = ctx._drawingToTexture;

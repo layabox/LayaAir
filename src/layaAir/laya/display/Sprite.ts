@@ -2030,10 +2030,11 @@ export class Sprite extends Node {
         let cache = this._cacheStyle;
         if (cache && cache !== CacheStyle.EMPTY) {
             if (cache.renderTexture) {
-                let canKeepRT = cache.userSetCache === "bitmap"
-                    && !cache.mask
-                    && !cache.maskParent
-                    && (!this._filterArr || this._filterArr.length === 0);
+                let noFilters = !this._filterArr || this._filterArr.length === 0;
+                let canKeepRT = !cache.maskParent && noFilters && (
+                    (cache.userSetCache === "bitmap" && !cache.mask) ||
+                    (!!cache.mask && cache.userSetCache !== "bitmap")
+                );
                 if (!canKeepRT) {
                     cache.renderTexture = null;
                 }
