@@ -523,8 +523,12 @@ export const allBundles = [{
     name: 'adapter-weixin',
     input: [
         'platforms/minigame/**/*.*',
-        'platforms/weixin/**/*.*'
-    ],
+        'platforms/weixin/*.ts'
+    ]
+},
+{
+    name: 'adapter-weixin.worker',
+    input: ['platforms/weixin/workers/WxWorker.ts']
 },
 {
     name: 'adapter-xiaomi',

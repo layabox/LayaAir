@@ -1,4 +1,5 @@
 import { PlayerConfig } from "../../Config";
+import { IWorker, WorkerFactory } from "../platform/WorkerFactory";
 
 /**
  * @en Image loader that uses a Web Worker for asynchronous loading.
@@ -12,9 +13,14 @@ export class WorkerLoader {
      */
     static workerPath: string = "libs/laya.workerloader.js";
 
-    private static _worker: Worker;
+    /** @internal Platforms with native images can wrap the worker download. */
+    static _loadImage: (url: string, download: () => Promise<string>) => Promise<HTMLImageElement>;
+
+    private static _worker: IWorker;
     private static _enable: boolean = false;
-    private static _queue: Record<string, Array<Function>> = {};
+    private static _queue = new Map<string, {
+        image: Promise<any>, resolve?: (image: ImageBitmap | string) => void, reject?: (error: string) => void
+    }>();
 
     /**
      * @en Check if worker is supported
@@ -23,7 +29,7 @@ export class WorkerLoader {
      * @returns 是否支持worker
      */
     static workerSupported(): boolean {
-        return Worker ? true : false;
+        return !!WorkerFactory.create;
     }
 
     /**
@@ -37,12 +43,16 @@ export class WorkerLoader {
     static set enable(value: boolean) {
         if (WorkerLoader._enable != value) {
             if (value) {
-                if (!Worker)
+                if (!WorkerLoader.workerSupported())
                     return;
 
                 if (!WorkerLoader._worker) {
-                    WorkerLoader._worker = new Worker(PlayerConfig.workerLoaderLib || WorkerLoader.workerPath);
-                    WorkerLoader._worker.onmessage = WorkerLoader.workerMessage;
+                    const script = WorkerFactory.scriptPath || PlayerConfig.workerLoaderLib || WorkerLoader.workerPath;
+                    try {
+                        WorkerLoader._worker = WorkerFactory.create(script, WorkerLoader.workerMessage, WorkerLoader._failed);
+                    } catch {
+                        return;
+                    }
                 }
             }
             WorkerLoader._enable = value;
@@ -60,48 +70,39 @@ export class WorkerLoader {
      * @return 返回解析后的加载图像。
      */
     static load(url: string, options?: ImageBitmapOptions): Promise<any> {
-        // Convert relative URL to absolute to avoid Worker resolving it relative to the worker script location
-        try {
-            url = new URL(url, document.baseURI).href;
-        } catch (e) {
+        if (!WorkerLoader._loadImage) {
+            // Browser Workers resolve relative URLs against their own script location.
+            try { url = new URL(url, document.baseURI).href; } catch { }
         }
-        let callbacks = WorkerLoader._queue[url];
-        if (callbacks) {
-            return new Promise((resolve, reject) => {
-                callbacks.push(resolve, reject);
-            });
-        }
-        else {
-            WorkerLoader._queue[url] = callbacks = [];
-            return new Promise((resolve, reject) => {
-                callbacks.push(resolve, reject);
-                WorkerLoader._worker.postMessage({ url, options });
-            });
-        }
+        let job = WorkerLoader._queue.get(url);
+        if (job) return job.image;
+        job = { image: null };
+        WorkerLoader._queue.set(url, job);
+        const request = () => new Promise<any>((resolve, reject) => {
+            job.resolve = resolve;
+            job.reject = reject;
+            WorkerLoader._worker.postMessage({ url, options });
+        });
+        const result = WorkerLoader._loadImage ? WorkerLoader._loadImage(url, request) : request();
+        job.image = result.finally(() => WorkerLoader._queue.delete(url));
+        return job.image;
     }
 
-    /**
-     * @en Handles messages received from the worker.
-     * @param evt Event data from the worker.
-     * @zh 处理从worker接收到的消息。
-     * @param evt worker传递的事件数据。
-     */
-    private static workerMessage(evt: any): void {
-        let data = evt.data;
-        if (data) {
-            switch (data.type) {
-                case "Image":
-                    let callbacks = WorkerLoader._queue[data.url];
-                    if (callbacks) {
-                        delete WorkerLoader._queue[data.url];
-                        let param = data.imageBitmap ? data.imageBitmap : data.msg;
-                        for (let i = data.imageBitmap ? 0 : 1; i < callbacks.length; i += 2) {
-                            callbacks[i](param);
-                        }
-                    }
-                    break;
-            }
-        }
+    private static workerMessage(data: any): void {
+        if (data?.type !== "Image") return;
+        const job = WorkerLoader._queue.get(data.url);
+        if (!job) return;
+        const result = data.imageBitmap || data.path;
+        if (result) job.resolve(result);
+        else job.reject(data.msg);
+    }
+
+    private static _failed(): void {
+        WorkerLoader._enable = false;
+        WorkerLoader._worker?.terminate();
+        WorkerLoader._worker = null;
+        for (const job of WorkerLoader._queue.values())
+            job.reject?.("Image worker unavailable");
     }
 }
 
