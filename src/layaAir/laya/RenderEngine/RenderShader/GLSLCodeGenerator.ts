@@ -100,6 +100,7 @@ export class GLSLCodeGenerator {
 
         if (LayaGL.renderEngine.getParams(RenderParams.SHADER_CAPAILITY_LEVEL) > 30) {
             defineString.push("GRAPHICS_API_GLES3");
+            let fragColorPrecision = defineString.indexOf("MEDIUMP_2D") !== -1 ? "mediump" : "highp";
             vertexHead =
                 `#version 300 es
 #if defined(GL_FRAGMENT_PRECISION_HIGH)
@@ -137,7 +138,7 @@ ${uniformglsl}
 #endif
 layout(std140, column_major) uniform;
 #define varying in
-out highp vec4 pc_fragColor;
+out ${fragColorPrecision} vec4 pc_fragColor;
 #define gl_FragColor pc_fragColor
 #define gl_FragDepthEXT gl_FragDepth
 #define texture2D texture

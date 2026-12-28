@@ -963,10 +963,17 @@ export class Context {
     /**@internal */
     _copyClipInfoToShaderData(shaderData: ShaderData) {
         let clipInfo = this._globalClipMatrix;
-        Vector4.tempVec4.setValue(clipInfo.a, clipInfo.b, clipInfo.c, clipInfo.d)
+        Vector4.tempVec4.setValue(clipInfo.a, clipInfo.b, clipInfo.c, clipInfo.d);
         shaderData.setVector(ShaderDefines2D.UNIFORM_CLIPMATDIR, Vector4.tempVec4);
         Vector2.TempVector2.setValue(clipInfo.tx, clipInfo.ty);
         shaderData.setVector2(ShaderDefines2D.UNIFORM_CLIPMATPOS, Vector2.TempVector2);
+        if (ShaderDefines2D.NO_CLIP) {
+            if (ShaderDefines2D.isNoClip(clipInfo.a, clipInfo.b, clipInfo.c, clipInfo.d)) {
+                shaderData.addDefine(ShaderDefines2D.NO_CLIP);
+            } else {
+                shaderData.removeDefine(ShaderDefines2D.NO_CLIP);
+            }
+        }
     }
 
     //通用的部分的比较

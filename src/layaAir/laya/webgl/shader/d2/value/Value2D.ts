@@ -188,6 +188,13 @@ export class Value2D {
 
     set clipMatDir(value: Vector4) {
         this.shaderData.setVector(ShaderDefines2D.UNIFORM_CLIPMATDIR, value);
+        if (ShaderDefines2D.NO_CLIP) {
+            if (value && ShaderDefines2D.isNoClip(value.x, value.y, value.z, value.w)) {
+                this.shaderData.addDefine(ShaderDefines2D.NO_CLIP);
+            } else {
+                this.shaderData.removeDefine(ShaderDefines2D.NO_CLIP);
+            }
+        }
     }
 
     get clipMatDir() {

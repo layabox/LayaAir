@@ -92,7 +92,11 @@ export class TextStyle {
      */
     strokeColor = '#000000';
 
-    constructor() {
+    /**
+     * @en Resets the text style to its default values.
+     * @zh 将文本样式重置为默认值。
+     */
+    reset(): void {
         this.font = "";
         this.fontSize = 12;
         this.color = "#000000";
@@ -100,11 +104,17 @@ export class TextStyle {
         this.italic = false;
         this.underline = false;
         this.underlineColor = null;
+        this.strikethrough = false;
+        this.strikethroughColor = null;
         this.align = "left";
         this.valign = "top";
         this.alignItems = "middle";
         this.leading = 2;
         this.stroke = 0;
         this.strokeColor = "#000000";
+    }
+
+    constructor() {
+        this.reset();
     }
 }

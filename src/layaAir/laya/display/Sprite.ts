@@ -140,6 +140,7 @@ export class Sprite extends Node {
      * @param destroyChild 是否删除子节点。默认为 true。
      */
     destroy(destroyChild: boolean = true): void {
+        this._filterArr && (this.filters = []);
         super.destroy(destroyChild);
         this._style && this._style.recover();
         this._cacheStyle && this._cacheStyle.recover();
@@ -242,6 +243,7 @@ export class Sprite extends Node {
             this._renderType &= ~SpriteConst.CANVAS;
         }
         //this._checkCanvasEnable();
+        this._clearCacheRenderTexture();
         this.repaint();
     }
 
@@ -1768,6 +1770,7 @@ export class Sprite extends Node {
 
     set filters(value: Filter[]) {
         value && value.length === 0 && (value = null);
+        let hadFilters = !!(this._filterArr && this._filterArr.length > 0);
 
         //先去掉旧的事件监听
         if (this._filterArr) {
@@ -1788,6 +1791,9 @@ export class Sprite extends Node {
 
         if (value && value.length > 0) {
             if (!this._getBit(NodeFlags.DISPLAY)) this._setBitUp(NodeFlags.DISPLAY);
+        }
+        if (hadFilters || value) {
+            this._clearCacheRenderTexture();
         }
         this.repaint();
     }
@@ -2003,6 +2009,13 @@ export class Sprite extends Node {
         return new Sprite().loadImage(url);
     }
 
+    private _clearCacheRenderTexture(): void {
+        let cache = this._cacheStyle;
+        if (cache && cache !== CacheStyle.EMPTY && cache.renderTexture) {
+            cache.renderTexture = null;
+        }
+    }
+
     /**
     * @en Redraw the Sprite and invalidate its own and parent's cache after setting cacheAs.
     * @param type The redraw type.
@@ -2014,12 +2027,21 @@ export class Sprite extends Node {
             this._repaint |= type;
             this.parentRepaint(type);
         }
-        this._getCacheStyle();
-        if (this._cacheStyle) {
-            this._cacheStyle.renderTexture = null;//TODO 重用
-        }
-        if (this._cacheStyle && this._cacheStyle.maskParent) {
-            this._cacheStyle.maskParent.repaint(type);
+        let cache = this._cacheStyle;
+        if (cache && cache !== CacheStyle.EMPTY) {
+            if (cache.renderTexture) {
+                let noFilters = !this._filterArr || this._filterArr.length === 0;
+                let canKeepRT = !cache.maskParent && noFilters && (
+                    (cache.userSetCache === "bitmap" && !cache.mask) ||
+                    (!!cache.mask && cache.userSetCache !== "bitmap")
+                );
+                if (!canKeepRT) {
+                    cache.renderTexture = null;
+                }
+            }
+            if (cache.maskParent) {
+                cache.maskParent.repaint(type);
+            }
         }
     }
 
@@ -2034,6 +2056,15 @@ export class Sprite extends Node {
     _needRepaint(): boolean {
         //return (this._repaint & SpriteConst.REPAINT_CACHE) && this._cacheStyle.enableCanvasRender && this._cacheStyle.reCache;
         return !!(this._repaint & SpriteConst.REPAINT_CACHE);
+    }
+
+    protected override _onInActive() {
+        super._onInActive();
+        let cache = this._cacheStyle;
+        if (cache && cache !== CacheStyle.EMPTY && cache.renderTexture) {
+            cache.renderTexture = null;
+            this.repaint();
+        }
     }
 
     /**
@@ -2102,8 +2133,15 @@ export class Sprite extends Node {
         if (value == this || (value && this.mask == value && value._cacheStyle.maskParent == this))
             return;
 
-        if (this.mask)
-            this.mask._getCacheStyle().maskParent = null;
+        let oldMask = this.mask;
+        if (oldMask) {
+            oldMask._getCacheStyle().maskParent = null;
+            oldMask._clearCacheRenderTexture();
+        }
+
+        if (oldMask || value) {
+            this._clearCacheRenderTexture();
+        }
 
         this._getCacheStyle().mask = value;
         this._setMask(value);

@@ -1,4 +1,5 @@
 #define SHADER_NAME TextureVS2D
+#define LAYA_BUILTIN_2D_SHADER
 #include "Sprite2DVertex.glsl";
 
 void main() {
@@ -8,7 +9,9 @@ void main() {
 	vertexInfo info;
 	getVertexInfo(info);
 
-	v_cliped = info.cliped;
+	#ifndef NO_CLIP
+		v_cliped = info.cliped;
+	#endif
 	v_texcoordAlpha = info.texcoordAlpha;
 	v_useTex = info.useTex;
 	v_color = info.color;

@@ -39,8 +39,18 @@ vec4 transspaceColor(vec4 color)
  }
 
 #if defined(PRIMITIVEMESH)
-    varying vec4 v_color;
-    varying vec2 v_cliped;
+    #if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER)
+        varying mediump vec4 v_color;
+    #else
+        varying vec4 v_color;
+    #endif
+    #if !defined(NO_CLIP) || !defined(LAYA_BUILTIN_2D_SHADER)
+        #if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER) && defined(GL_FRAGMENT_PRECISION_HIGH)
+            varying highp vec2 v_cliped;
+        #else
+            varying vec2 v_cliped;
+        #endif
+    #endif
   
 
     vec4 getGlColor(vec4 color){
@@ -52,17 +62,38 @@ vec4 transspaceColor(vec4 color)
     }
 
 #elif defined(TEXTUREVS)
-    varying vec2 v_cliped;
-    varying vec4 v_texcoordAlpha;
-    varying vec4 v_color;
-    varying float v_useTex;
+    #if !defined(NO_CLIP) || !defined(LAYA_BUILTIN_2D_SHADER)
+        #if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER) && defined(GL_FRAGMENT_PRECISION_HIGH)
+            varying highp vec2 v_cliped;
+        #else
+            varying vec2 v_cliped;
+        #endif
+    #endif
+    #if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER)
+        #if defined(GL_FRAGMENT_PRECISION_HIGH)
+            varying highp vec2 v_texcoordAlpha;
+        #else
+            varying vec2 v_texcoordAlpha;
+        #endif
+        varying mediump vec4 v_color;
+        varying mediump float v_useTex;
+    #else
+        varying vec4 v_texcoordAlpha;
+        varying vec4 v_color;
+        varying float v_useTex;
+    #endif
     
     //uniform
     uniform sampler2D u_spriteTexture;
 
     #ifdef BLUR_FILTER
-        uniform vec4 u_strength_sig2_2sig2_gauss1; // TODO模糊的过程中会导致变暗变亮
-        uniform vec2 u_blurInfo;
+        #if defined(MEDIUMP_2D) && defined(GL_FRAGMENT_PRECISION_HIGH)
+            uniform highp vec4 u_strength_sig2_2sig2_gauss1; // TODO模糊的过程中会导致变暗变亮
+            uniform highp vec2 u_blurInfo;
+        #else
+            uniform vec4 u_strength_sig2_2sig2_gauss1; // TODO模糊的过程中会导致变暗变亮
+            uniform vec2 u_blurInfo;
+        #endif
         #define PI 3.141593
     #endif
 
@@ -73,8 +104,13 @@ vec4 transspaceColor(vec4 color)
 
     #ifdef GLOW_FILTER
         uniform vec4 u_color;
-        uniform vec4 u_blurInfo1;
-        uniform vec4 u_blurInfo2;
+        #if defined(MEDIUMP_2D) && defined(GL_FRAGMENT_PRECISION_HIGH)
+            uniform highp vec4 u_blurInfo1;
+            uniform highp vec4 u_blurInfo2;
+        #else
+            uniform vec4 u_blurInfo1;
+            uniform vec4 u_blurInfo2;
+        #endif
     #endif
 
     #ifdef COLOR_ADD
@@ -82,7 +118,11 @@ vec4 transspaceColor(vec4 color)
     #endif
 
     #ifdef FILLTEXTURE
-        uniform vec4 u_TexRange; // startu,startv,urange, vrange
+        #if defined(MEDIUMP_2D) && defined(GL_FRAGMENT_PRECISION_HIGH)
+            uniform highp vec4 u_TexRange; // startu,startv,urange, vrange
+        #else
+            uniform vec4 u_TexRange; // startu,startv,urange, vrange
+        #endif
     #endif
 
 
@@ -96,10 +136,17 @@ vec4 transspaceColor(vec4 color)
         {
             const float blurw = 9.0;
             vec4 vec4Color = vec4(0.0, 0.0, 0.0, 0.0);
-            vec2 halfsz = vec2(blurw, blurw) / 2.0 / u_blurInfo;
-            vec2 startpos = v_texcoordAlpha.xy - halfsz;
-            vec2 ctexcoord = startpos;
-            vec2 step = 1.0 / u_blurInfo; //每个像素
+            #if defined(MEDIUMP_2D) && defined(GL_FRAGMENT_PRECISION_HIGH)
+                highp vec2 halfsz = vec2(blurw, blurw) / 2.0 / u_blurInfo;
+                highp vec2 startpos = v_texcoordAlpha.xy - halfsz;
+                highp vec2 ctexcoord = startpos;
+                highp vec2 step = 1.0 / u_blurInfo; //每个像素
+            #else
+                vec2 halfsz = vec2(blurw, blurw) / 2.0 / u_blurInfo;
+                vec2 startpos = v_texcoordAlpha.xy - halfsz;
+                vec2 ctexcoord = startpos;
+                vec2 step = 1.0 / u_blurInfo; //每个像素
+            #endif
 
             for (float y = 0.0; y <= blurw; ++y)
             {
@@ -127,8 +174,10 @@ vec4 transspaceColor(vec4 color)
     }
 
     void setglColor(in vec4 color){
-        if (v_useTex <= 0.)
-            color = vec4(1., 1., 1., 1.);
+        #if !defined(MEDIUMP_2D) || !defined(LAYA_BUILTIN_2D_SHADER)
+            if (v_useTex <= 0.)
+                color = vec4(1., 1., 1., 1.);
+        #endif
 
         color.a *= v_color.w;
         // color.rgb*=v_color.w;
@@ -164,10 +213,16 @@ vec4 transspaceColor(vec4 color)
             const float c_IterationTime = 10.0;
             float floatIterationTotalTime = c_IterationTime * c_IterationTime;
             vec4 vec4Color = vec4(0.0, 0.0, 0.0, 0.0);
-            vec2 vec2FilterDir = vec2(-u_blurInfo1.z / u_blurInfo2.x, -u_blurInfo1.w / u_blurInfo2.y);
-            vec2 vec2FilterOff = vec2(u_blurInfo1.x / u_blurInfo2.x / c_IterationTime * 2.0, u_blurInfo1.y / u_blurInfo2.y / c_IterationTime * 2.0);
+            #if defined(MEDIUMP_2D) && defined(GL_FRAGMENT_PRECISION_HIGH)
+                highp vec2 vec2FilterDir = vec2(-u_blurInfo1.z / u_blurInfo2.x, -u_blurInfo1.w / u_blurInfo2.y);
+                highp vec2 vec2FilterOff = vec2(u_blurInfo1.x / u_blurInfo2.x / c_IterationTime * 2.0, u_blurInfo1.y / u_blurInfo2.y / c_IterationTime * 2.0);
+                highp vec2 vec2Off = vec2(0.0, 0.0);
+            #else
+                vec2 vec2FilterDir = vec2(-u_blurInfo1.z / u_blurInfo2.x, -u_blurInfo1.w / u_blurInfo2.y);
+                vec2 vec2FilterOff = vec2(u_blurInfo1.x / u_blurInfo2.x / c_IterationTime * 2.0, u_blurInfo1.y / u_blurInfo2.y / c_IterationTime * 2.0);
+                vec2 vec2Off = vec2(0.0, 0.0);
+            #endif
             float maxNum = u_blurInfo1.x * u_blurInfo1.y;
-            vec2 vec2Off = vec2(0.0, 0.0);
             float floatOff = c_IterationTime / 2.0;
             for (float i = 0.0; i <= c_IterationTime; ++i){
                 for (float j = 0.0; j <= c_IterationTime; ++j){
@@ -184,9 +239,13 @@ vec4 transspaceColor(vec4 color)
 
 
 
+#ifdef NO_CLIP
+void clip(){}
+#else
 void clip(){
     if(v_cliped.x<0.) discard;
     if(v_cliped.x>1.) discard;
     if(v_cliped.y<0.) discard;
     if(v_cliped.y>1.) discard;
 }
+#endif

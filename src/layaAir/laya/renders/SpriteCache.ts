@@ -286,6 +286,8 @@ export class CachePage{
    
     //挂载其他cacheas normal的sprite。实际的缓存数据保存在sprite身上，这里保存sprite比较方便。
     children:Sprite[]=null;
+    /**@internal */
+    _textAtlasGen: number = 0;
 
     reset(){
         this.clearGPUObject();
@@ -458,7 +460,7 @@ export class SpriteCache{
     static renderCacheAsNormal(context:Context|DefferTouchResContext,sprite:Sprite,next:RenderSprite,x:number,y:number){
         let rebuild=false;
         var cache = sprite._getCacheStyle().cacheInfo.page;
-        if (!cache || sprite._needRepaint() || ILaya.stage.isGlobalRepaint()) {
+        if (!cache || sprite._needRepaint() || ILaya.stage.isGlobalRepaint() || cache._textAtlasGen !== TextTexture._textAtlasGen) {
             if(sprite.alpha<=1e-6){
                 sprite.alpha = 0.001;//TODO 透明的不画了
             }
@@ -524,6 +526,7 @@ export class SpriteCache{
                 cache.reset();
             }
             cache = sprite._cacheStyle.cacheInfo.page = new CachePage();
+            cache._textAtlasGen = TextTexture._textAtlasGen;
             cache.sprite = sprite;
             Stat.canvasNormal++;
             let ctx = new DefferTouchResContext();

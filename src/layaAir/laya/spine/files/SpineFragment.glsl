@@ -1,9 +1,24 @@
 #if !defined(SpineFragment_lib)
         #define SpineFragment_lib
 
-varying vec2 vUv;
-varying vec4 vColor;
-varying vec2 v_cliped;
+#if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER)
+    #if defined(GL_FRAGMENT_PRECISION_HIGH)
+        varying highp vec2 vUv;
+    #else
+        varying vec2 vUv;
+    #endif
+    varying mediump vec4 vColor;
+#else
+    varying vec2 vUv;
+    varying vec4 vColor;
+#endif
+#if !defined(NO_CLIP) || !defined(LAYA_BUILTIN_2D_SHADER)
+    #if defined(MEDIUMP_2D) && defined(LAYA_BUILTIN_2D_SHADER) && defined(GL_FRAGMENT_PRECISION_HIGH)
+        varying highp vec2 v_cliped;
+    #else
+        varying vec2 v_cliped;
+    #endif
+#endif
 
 
 vec3 gammaToLinear(in vec3 value)
@@ -45,11 +60,15 @@ vec4 getColor(){
     return color*vColor;
 }
 
+#ifdef NO_CLIP
+void clip(){}
+#else
 void clip(){
     if(v_cliped.x<0.) discard;
     if(v_cliped.x>1.) discard;
     if(v_cliped.y<0.) discard;
     if(v_cliped.y>1.) discard;
 }
+#endif
 
 #endif //SpineFragment_lib

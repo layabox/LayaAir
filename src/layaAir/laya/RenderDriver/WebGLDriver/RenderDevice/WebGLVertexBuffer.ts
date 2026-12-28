@@ -50,6 +50,31 @@ export class WebGLVertexBuffer implements IVertexBuffer {
         }
     }
 
+    setDataWithResize(buffer: ArrayBuffer | ArrayBufferView, dataStartIndex: number, dataCount: number): void {
+        this._changeMemory(dataCount);
+        if (dataCount <= 0) {
+            this._glBuffer.setDataLength(0, false);
+            return;
+        }
+        if (ArrayBuffer.isView(buffer)) {
+            if (dataStartIndex === 0 && dataCount === buffer.byteLength) {
+                this._glBuffer.setDataWithResize(buffer, false);
+            }
+            else {
+                let subData = new Uint8Array(buffer.buffer, buffer.byteOffset + dataStartIndex, dataCount);
+                this._glBuffer.setDataWithResize(subData, false);
+            }
+            return;
+        }
+        if (dataStartIndex === 0 && dataCount === buffer.byteLength) {
+            this._glBuffer.setDataWithResize(buffer, false);
+        }
+        else {
+            let subData = new Uint8Array(buffer, dataStartIndex, dataCount);
+            this._glBuffer.setDataWithResize(subData, false);
+        }
+    }
+
     /**
      * @private
      */
@@ -70,9 +95,9 @@ export class WebGLVertexBuffer implements IVertexBuffer {
     }
 
     destroy(): void {
-        this._glBuffer.destroy();
-        this._vertexDeclaration = null
         this._changeMemory(0);
+        this._glBuffer.destroy();
+        this._vertexDeclaration = null;
         WebGLEngine.instance._addStatisticsInfo(GPUEngineStatisticsInfo.RC_VertexBuffer, -1);
     }
 

@@ -30,7 +30,10 @@ function createQuadIB(quadNum: number) {
  */
 export class MeshQuadTexture extends Sprite2DGeometry {
 	static const_stride = 48;// 48;  24是不带clip的
-	private static _fixib: Uint16Array;
+	/**@internal */
+	static _fixib: Uint16Array;
+	private static _fixibSliceCache: Uint16Array[] = [];
+	private static readonly _MAX_CACHED_QUAD_SLICES = 64;
 	private static _maxIB = 16 * 1024;
 	static VertexDeclarition: VertexDeclaration;
 	//操作vb的buffer
@@ -40,11 +43,33 @@ export class MeshQuadTexture extends Sprite2DGeometry {
 
 	static __int__(): void {
 		MeshQuadTexture._fixib = createQuadIB(MeshQuadTexture._maxIB);	//每个quad 4个顶点。正好达到64k的索引。
+		MeshQuadTexture._fixibSliceCache.length = 0;
 		MeshQuadTexture.VertexDeclarition = new VertexDeclaration(48, [
 			new VertexElement(0, VertexElementFormat.Vector4, 0),
 			new VertexElement(16, VertexElementFormat.Vector4, 1),
 			new VertexElement(32, VertexElementFormat.Vector4, 2),
 		])
+	}
+
+	/**@internal */
+	static getFixIBSlice(indexCount: number): Uint16Array | null {
+		let fixib = MeshQuadTexture._fixib;
+		if (!fixib || indexCount <= 0 || indexCount > fixib.length) {
+			return null;
+		}
+		if (indexCount === fixib.length) {
+			return fixib;
+		}
+		if (indexCount <= MeshQuadTexture._MAX_CACHED_QUAD_SLICES * 6 && indexCount % 6 === 0) {
+			let quadCount = indexCount / 6;
+			let view = MeshQuadTexture._fixibSliceCache[quadCount];
+			if (!view) {
+				view = fixib.subarray(0, indexCount);
+				MeshQuadTexture._fixibSliceCache[quadCount] = view;
+			}
+			return view;
+		}
+		return null;
 	}
 
 	constructor(vballoc = 4) {
