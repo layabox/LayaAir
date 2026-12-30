@@ -906,6 +906,7 @@ export class Stage extends Sprite {
             sprite._subpassUpdateFlag = 0;
         }
 
+        this._subpassUpdateList.clear();
         this._updateMatrixList(this._tranMatrixUpdateList, Stat.loopCount);
     }
 
@@ -923,7 +924,6 @@ export class Stage extends Sprite {
         PostProcess2D.postRenderAll();
 
         this._graphicUpdateList.clear();
-        this._subpassUpdateList.clear();
         this._tranMatrixUpdateList.clear();
 
         RenderTexture2D.cleanupExpired();

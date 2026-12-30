@@ -2736,9 +2736,9 @@ export class Sprite extends Node {
                     this._oriRenderPass.postProcess.recoverAllRTS();
                 }
                 if (this._drawOriRT && this._drawOriRT !== RenderTexture2D._empty) {
+                    this._oriRenderPass.renderTexture = RenderTexture2D._empty;
                     this._subStructRender._clearRenderTexture();
                     RenderTexture2D.recoverToPool(this._drawOriRT);
-                    this._subStructRender._clearRenderTexture();
                 }
                 this._drawOriRT = null;
                 this._oriRenderPass.repaint = true;
