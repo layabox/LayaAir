@@ -87,6 +87,10 @@ void main()
     surfaceColor = sceneLitFog(surfaceColor);
 #endif // FOG
 
+#ifndef TRANSPARENT
+    surface.alpha = 1.0;
+#endif // TRANSPARENT
+
     gl_FragColor = vec4(surfaceColor, surface.alpha);
 
     gl_FragColor = outputTransform(gl_FragColor);

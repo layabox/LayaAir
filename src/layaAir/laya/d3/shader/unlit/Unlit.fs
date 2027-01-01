@@ -50,5 +50,9 @@ void main()
 	discard;
 #endif // ALPHATEST
 
+#ifndef TRANSPARENT
+    alpha = 1.0;
+#endif // TRANSPARENT
+
     gl_FragColor = outputTransform(vec4(unlitSurfaceColor(color), alpha));
 }
